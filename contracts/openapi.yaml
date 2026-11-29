@@ -2,7 +2,7 @@ openapi: "3.1.0"
 
 info:
   title: ProofShape capture/reconstruction/inspection API
-  version: "1.9.0"
+  version: "1.10.0"
   description: >
     The frozen interface between the capture app and the reconstruction/inspection service
     (F-03). Capture codes against this file; reconstruction implements it. Changing it requires
@@ -27,6 +27,8 @@ info:
     agent's latest persisted turn at GET /sessions/{session_id}/agent-message. The GET is read-only:
     the turn runs after an accepted frame upload, and the result tells the phone whether A-07
     finished the session and whether its deterministic fallback was used.
+    1.10.0 (C-21) adds expo-only admission rejection codes to the existing 400, 422,
+    and 409 responses. The normal M2/local path is unchanged.
 
 servers:
   - url: /v1
@@ -154,7 +156,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Session"
         "400":
-          description: The order code is unknown or the request is malformed.
+          description: The order code is unknown, the request is malformed, or expo admission is refused.
           content:
             application/json:
               schema:
@@ -189,7 +191,8 @@ paths:
         "422":
           description: >
             Frame rejected — a structured error naming why, from the failure modes R-02 and R-04
-            report (R-14's third acceptance criterion). Does not end the session; capture retries.
+            report (R-14's third acceptance criterion). In bounded expo mode, an inactive session,
+            closed window or exhausted budget is also refused; the operator must resolve it before retry.
           content:
             application/json:
               schema:
@@ -213,7 +216,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Session"
         "409":
-          description: The session has too few accepted frames, or was already finished.
+          description: The session has too few accepted frames, was already finished, or expo admission is refused.
           content:
             application/json:
               schema:
@@ -445,6 +448,10 @@ components:
             - buyer_auth_required
             - malformed_request
             - internal_error
+            - expo_busy
+            - expo_limit
+            - expo_session_inactive
+            - expo_window_closed
           description: >
             Covers the failure modes R-02 and R-04 report (R-14's third acceptance criterion),
             plus the session-lifecycle and frame-gate errors this contract's own endpoints need.
