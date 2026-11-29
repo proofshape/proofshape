@@ -11,8 +11,15 @@ LABEL org.opencontainers.image.source="https://github.com/proofshape/proofshape"
 # git: requirements-gpu.txt pins VGGT to an upstream commit via git+https.
 # Open3D's CPU RaycastingScene is used by provenance at runtime. Its wheel links against X11/GL
 # and OpenMP even though ProofShape never opens a GUI window inside the container.
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends git libgl1 libgomp1 libx11-6 \
+# CI repeatedly timed out on Ubuntu's HTTP (port 80) package endpoints. Keep the
+# same signed repositories and packages, but use HTTPS and bounded network retries.
+RUN sed -i -e 's|http://archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' \
+           -e 's|http://security.ubuntu.com/ubuntu|https://security.ubuntu.com/ubuntu|g' \
+           /etc/apt/sources.list \
+    && apt-get -o Acquire::Retries=3 -o Acquire::https::Timeout=30 \
+        -o APT::Update::Error-Mode=any update \
+    && apt-get -o Acquire::Retries=3 -o Acquire::https::Timeout=30 \
+        install -y --no-install-recommends git libgl1 libgomp1 libx11-6 \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
