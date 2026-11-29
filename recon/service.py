@@ -1508,7 +1508,8 @@ def create_app(
             # residual nor a non-board reconstruction supplies that pair of sources.
             agreement = None
             if (
-                reconstruction.get("reference_tier_used") == "charuco_board"
+                expo_ledger is None
+                and reconstruction.get("reference_tier_used") == "charuco_board"
                 and reconstruction.get("metric") is True
                 and ambiguity.best.free_scale_residual is not None
             ):
@@ -1527,6 +1528,8 @@ def create_app(
                     logger.exception(
                         "Scale agreement failed for session %s", session_id
                     )
+            # Proposed #456 interim expo-only policy: do not serve the unreliable
+            # CAD free-scale diagnostic. Registration and observed verdicts stay intact.
             store.update_scale_agreement(session_id, agreement)
 
             publish_deviation_glb(
