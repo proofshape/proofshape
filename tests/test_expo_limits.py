@@ -33,7 +33,9 @@ def test_restart_cannot_reset_attempts_or_configuration(tmp_path, limits):
     path = tmp_path / "window.sqlite"
     ledger = ExpoLedger.initialize(path, limits)
     for _ in range(limits.attempts):
-        assert ledger.reserve_session("unknown", known_order=False) == "order_code_unknown"
+        assert (
+            ledger.reserve_session("unknown", known_order=False) == "order_code_unknown"
+        )
     restarted = ExpoLedger(path, limits)
     assert restarted.reserve_session("valid", known_order=True) == "expo_limit"
     with pytest.raises(FileExistsError):
