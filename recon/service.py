@@ -26,6 +26,7 @@ from pydantic import BaseModel, Field, field_validator
 # R-31: import the process guard before agent_tools -> provenance -> Open3D. The module applies
 # the macOS-only OMP_NUM_THREADS=1 guard as an import side effect; Linux is unchanged.
 from recon import runtime_env as _runtime_env  # noqa: F401
+from recon.expo_limits import ExpoLedger, ExpoLimits
 from recon.order_store import OrderStore
 from recon.spec_parser import (
     GeminiSpecParser,
@@ -68,6 +69,10 @@ ErrorCode = Literal[
     # Contract v1.1 (A-11, D-056).
     "malformed_request",
     "internal_error",
+    "expo_busy",
+    "expo_limit",
+    "expo_session_inactive",
+    "expo_window_closed",
 ]
 
 # A crash's exception text can name paths or internals, so the supplier gets a generic message
@@ -246,8 +251,10 @@ class SessionStore:
     def record_path(self, session_id: str) -> Path:
         return self.session_dir(session_id) / "session.json"
 
-    def create(self, order_code: str) -> dict[str, Any]:
-        session_id = f"sess_{uuid.uuid4().hex[:12]}"
+    def create(
+        self, order_code: str, session_id: str | None = None
+    ) -> dict[str, Any]:
+        session_id = session_id or f"sess_{uuid.uuid4().hex[:12]}"
         record = {
             "session_id": session_id,
             "order_code": order_code,
@@ -738,6 +745,7 @@ def create_app(
     spec_parser: Callable[[str], Any] | None = None,
     agent_model_caller: Callable[[Any], Any] | None = None,
     agent_timeout_s: float | None = None,
+    expo_ledger: ExpoLedger | None = None,
 ) -> FastAPI:
     # R-31: keep agent_tools lazy so the runtime guard above has already run before its
     # provenance dependency can import Open3D.
@@ -756,7 +764,31 @@ def create_app(
         if buyer_key is not None
         else os.environ.get("PROOFSHAPE_BUYER_KEY", "")
     )
+    # Public mode is opt-in and has no implicit limits or budget reset on startup.
+    limits_file = os.environ.get("PROOFSHAPE_EXPO_LIMITS_FILE")
+    ledger_file = os.environ.get("PROOFSHAPE_EXPO_LEDGER")
+    if limits_file is not None or ledger_file is not None:
+        if not limits_file or not ledger_file or expo_ledger is not None:
+            raise ValueError("Expo mode requires both limits and existing ledger files")
+        limits = ExpoLimits(**json.loads(Path(limits_file).read_text(encoding="utf-8")))
+        expo_ledger = ExpoLedger(Path(ledger_file), limits)
+
     gemini_key = os.environ.get("GEMINI_API_KEY", "")
+    if expo_ledger is not None:
+        # Temporary manual fallback only on the AWS expo path. An injected
+        # provider must not circumvent the zero-paid-call policy.
+        if any(
+            provider is not None
+            for provider in (vlm_supervisor, spec_parser, agent_model_caller)
+        ):
+            raise ValueError("Expo mode does not permit injected paid providers")
+        gemini_key = ""
+
+    # Serialize store writes with ledger transitions. Only the process that
+    # admitted a capture may release it on expiry. An interrupted process's
+    # reservation stays occupied, requiring operator recovery, not a reset.
+    expo_lock = threading.Lock()
+    expo_owned_session: str | None = None
     supervisor = vlm_supervisor or VlmSupervisor(gemini_key)
     configured_spec_parser = spec_parser
     if configured_spec_parser is None and gemini_key:
@@ -864,6 +896,16 @@ def create_app(
         return JSONResponse(
             status_code=status_code, content=detail.model_dump(exclude_none=True)
         )
+
+    def expo_error(status: int, code: ErrorCode) -> JSONResponse:
+        messages = {
+            "order_code_unknown": "The order code is unknown.",
+            "expo_busy": "Another demo session is active. Ask the operator before retrying.",
+            "expo_limit": "The approved demo usage limit has been reached.",
+            "expo_session_inactive": "This demo session is no longer active.",
+            "expo_window_closed": "The approved demo window is closed.",
+        }
+        return error(status, ErrorDetail(code=code, message=messages[code]))
 
     @app.exception_handler(RequestValidationError)
     async def request_validation_error(
@@ -1145,12 +1187,30 @@ def create_app(
         operation_id="createSession",
     )
     def create_session(body: CreateSessionRequest):
+        nonlocal expo_owned_session
         order_code = body.order_code.strip()
         known = (
             order_code in known_order_codes
             if known_order_codes is not None
             else order_store.exists(order_code)
         )
+        if expo_ledger is not None:
+            with expo_lock:
+                if expo_owned_session is not None and expo_ledger.release_expired_capture(
+                    expo_owned_session
+                ):
+                    expo_owned_session = None
+                session_id = f"sess_{uuid.uuid4().hex[:12]}"
+                refusal = expo_ledger.reserve_session(
+                    session_id, known_order=bool(order_code and known)
+                )
+                if refusal is not None:
+                    return expo_error(400, refusal)
+                # If persistence fails, keep the reservation rather than
+                # allowing a second capture to start on inconsistent state.
+                expo_owned_session = session_id
+                record = store.create(order_code, session_id)
+                return SessionResponse(**record)
         if not order_code or not known:
             return error(
                 400,
@@ -1190,6 +1250,50 @@ def create_app(
                     message="The session is already finished.",
                 ),
             )
+        if expo_ledger is not None:
+            # Multipart ingress must additionally cap the whole request before
+            # parsing. Here we bound the application read and disk reservation.
+            frame_bytes = await frame.read(expo_ledger.limits.bytes_per_frame + 1)
+            gyro_bytes = await gyro.read(4097)
+            with expo_lock:
+                if expo_owned_session != session_id:
+                    return expo_error(422, "expo_session_inactive")
+                size = len(frame_bytes) + len(gyro_bytes)
+                if size == 0:
+                    return error(
+                        422,
+                        ErrorDetail(
+                            code="malformed_request", message="Empty frame upload."
+                        ),
+                    )
+                refusal = expo_ledger.reserve_frame(session_id, size)
+                if refusal is not None:
+                    return expo_error(422, refusal)
+                if not frame_bytes or len(gyro_bytes) > 4096:
+                    return error(
+                        422,
+                        ErrorDetail(
+                            code="malformed_request", message="Invalid frame or gyro."
+                        ),
+                    )
+                try:
+                    gyro_value = _parse_gyro(gyro_bytes)
+                except (TypeError, ValueError):
+                    return error(
+                        422,
+                        ErrorDetail(
+                            code="malformed_request", message="Invalid gyro payload."
+                        ),
+                    )
+                frame_index = store.add_frame(session_id, frame_bytes, gyro_value)
+                # No asynchronous agent or VLM work in the temporary manual
+                # fallback. Finish is initiated only through the guarded route.
+                store.update_agent_message(
+                    session_id,
+                    fallback_reason=None,
+                    message="Expo manual mode: capture all sides, then tap Finish.",
+                )
+                return UploadFrameResult(accepted=True, frame_index=frame_index)
         frame_bytes = await frame.read()
         if not frame_bytes:
             return error(
@@ -1315,6 +1419,16 @@ def create_app(
         store.update_reconstruction(session_id, reconstruction)
         run_post_reconstruction_measurement(session_id)
 
+    def run_expo_session(session_id: str) -> None:
+        nonlocal expo_owned_session
+        # Do not release on an unexpected exception outside run_session's
+        # terminal result handling: a supervisor or measurement may not drain.
+        run_session(session_id)
+        with expo_lock:
+            if expo_ledger is not None and expo_owned_session == session_id:
+                if expo_ledger.release_drained(session_id):
+                    expo_owned_session = None
+
     def run_post_reconstruction_measurement(session_id: str) -> None:
         """I-07: once reconstruction completes, run I-05's registration/ambiguity check and
         I-06's deviation computation against the order's CAD (if any) -- both are otherwise
@@ -1432,6 +1546,27 @@ def create_app(
         operation_id="finishSession",
     )
     def finish_session(session_id: str, background_tasks: BackgroundTasks):
+        if expo_ledger is not None:
+            with expo_lock:
+                if expo_owned_session != session_id:
+                    return expo_error(409, "expo_session_inactive")
+                record = store.load(session_id)
+                if record is None or record["status"] != "capturing":
+                    return expo_error(409, "expo_session_inactive")
+                if int(record["frame_count"]) < MIN_FINISH_FRAMES:
+                    return error(
+                        409,
+                        ErrorDetail(
+                            code="too_few_frames",
+                            message=f"At least {MIN_FINISH_FRAMES} frames are required.",
+                        ),
+                    )
+                refusal = expo_ledger.begin_reconstruction(session_id)
+                if refusal is not None:
+                    return expo_error(409, refusal)
+                record = store.mark_finished(session_id)
+                background_tasks.add_task(run_expo_session, session_id)
+                return SessionResponse(**record)
         result = agent_tools.finish_session(
             store,
             session_id,
