@@ -251,9 +251,7 @@ class SessionStore:
     def record_path(self, session_id: str) -> Path:
         return self.session_dir(session_id) / "session.json"
 
-    def create(
-        self, order_code: str, session_id: str | None = None
-    ) -> dict[str, Any]:
+    def create(self, order_code: str, session_id: str | None = None) -> dict[str, Any]:
         session_id = session_id or f"sess_{uuid.uuid4().hex[:12]}"
         record = {
             "session_id": session_id,
