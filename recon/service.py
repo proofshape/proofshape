@@ -1196,8 +1196,9 @@ def create_app(
         )
         if expo_ledger is not None:
             with expo_lock:
-                if expo_owned_session is not None and expo_ledger.release_expired_capture(
-                    expo_owned_session
+                if (
+                    expo_owned_session is not None
+                    and expo_ledger.release_expired_capture(expo_owned_session)
                 ):
                     expo_owned_session = None
                 session_id = f"sess_{uuid.uuid4().hex[:12]}"
@@ -1425,9 +1426,12 @@ def create_app(
         # terminal result handling: a supervisor or measurement may not drain.
         run_session(session_id)
         with expo_lock:
-            if expo_ledger is not None and expo_owned_session == session_id:
-                if expo_ledger.release_drained(session_id):
-                    expo_owned_session = None
+            if (
+                expo_ledger is not None
+                and expo_owned_session == session_id
+                and expo_ledger.release_drained(session_id)
+            ):
+                expo_owned_session = None
 
     def run_post_reconstruction_measurement(session_id: str) -> None:
         """I-07: once reconstruction completes, run I-05's registration/ambiguity check and
