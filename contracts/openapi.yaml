@@ -161,6 +161,15 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorDetail"
+        "401":
+          $ref: "#/components/responses/ExpoUnauthorized"
+        "403":
+          $ref: "#/components/responses/ExpoForbidden"
+        "413":
+          $ref: "#/components/responses/ExpoOversized"
+        "429":
+          $ref: "#/components/responses/ExpoLimited"
+
 
   /sessions/{session_id}/frames:
     post:
@@ -197,6 +206,15 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorDetail"
+        "401":
+          $ref: "#/components/responses/ExpoUnauthorized"
+        "403":
+          $ref: "#/components/responses/ExpoForbidden"
+        "413":
+          $ref: "#/components/responses/ExpoOversized"
+        "429":
+          $ref: "#/components/responses/ExpoLimited"
+
 
   /sessions/{session_id}/finish:
     post:
@@ -221,6 +239,15 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorDetail"
+        "401":
+          $ref: "#/components/responses/ExpoUnauthorized"
+        "403":
+          $ref: "#/components/responses/ExpoForbidden"
+        "413":
+          $ref: "#/components/responses/ExpoOversized"
+        "429":
+          $ref: "#/components/responses/ExpoLimited"
+
 
   /sessions/{session_id}/reconstruction:
     get:
@@ -246,6 +273,15 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorDetail"
+        "401":
+          $ref: "#/components/responses/ExpoUnauthorized"
+        "403":
+          $ref: "#/components/responses/ExpoForbidden"
+        "413":
+          $ref: "#/components/responses/ExpoOversized"
+        "429":
+          $ref: "#/components/responses/ExpoLimited"
+
 
   /sessions/{session_id}/agent-message:
     get:
@@ -271,6 +307,15 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorDetail"
+        "401":
+          $ref: "#/components/responses/ExpoUnauthorized"
+        "403":
+          $ref: "#/components/responses/ExpoForbidden"
+        "413":
+          $ref: "#/components/responses/ExpoOversized"
+        "429":
+          $ref: "#/components/responses/ExpoLimited"
+
 
   /sessions/{session_id}/verdict:
     get:
@@ -310,8 +355,43 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorDetail"
+        "401":
+          $ref: "#/components/responses/ExpoUnauthorized"
+        "403":
+          $ref: "#/components/responses/ExpoForbidden"
+        "413":
+          $ref: "#/components/responses/ExpoOversized"
+        "429":
+          $ref: "#/components/responses/ExpoLimited"
+
 
 components:
+  responses:
+    ExpoUnauthorized:
+      description: 'Expo only: missing, invalid or revoked transport token.'
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorDetail"
+    ExpoForbidden:
+      description: 'Expo only: private route, session outside the current window, or range request.'
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorDetail"
+    ExpoOversized:
+      description: 'Expo only: request body size or read-time limit exceeded.'
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorDetail"
+    ExpoLimited:
+      description: 'Expo only: request rate, concurrency, window or budget exceeded.'
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorDetail"
+
   parameters:
     OrderCode:
       name: order_code
@@ -452,6 +532,7 @@ components:
             - expo_limit
             - expo_session_inactive
             - expo_window_closed
+            - expo_access_denied
           description: >
             Covers the failure modes R-02 and R-04 report (R-14's third acceptance criterion),
             plus the session-lifecycle and frame-gate errors this contract's own endpoints need.
