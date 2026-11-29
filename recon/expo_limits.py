@@ -147,6 +147,9 @@ class ExpoLedger:
                 is not None
             )
 
+    def window_open(self) -> bool:
+        return self._open(time.time())
+
     def reserve_request(self) -> str | None:
         """Global authenticated ingress rate and total, persisted across restarts."""
         with self._transaction() as (db, row):
