@@ -29,6 +29,9 @@ class ExpoLimits:
     bytes_per_frame: int
     bytes_per_session: int
     bytes_per_window: int
+    requests_per_window: int = 1000
+    requests_per_second: int = 10
+    model_bytes: int = 20_000_000
 
     def __post_init__(self) -> None:
         if any(type(value) is not int or value <= 0 for value in asdict(self).values()):
@@ -70,6 +73,9 @@ class ExpoLedger:
                     attempts INTEGER NOT NULL DEFAULT 0,
                     sessions INTEGER NOT NULL DEFAULT 0,
                     total_bytes INTEGER NOT NULL DEFAULT 0,
+                    requests INTEGER NOT NULL DEFAULT 0,
+                    rate_second INTEGER NOT NULL DEFAULT 0,
+                    rate_count INTEGER NOT NULL DEFAULT 0,
                     active TEXT,
                     phase TEXT,
                     deadline REAL,
@@ -78,6 +84,7 @@ class ExpoLedger:
                 )
                 """
             )
+            db.execute("CREATE TABLE issued_sessions (id TEXT PRIMARY KEY)")
             db.execute(
                 "INSERT INTO window (id, config) VALUES (1, ?)",
                 (json.dumps(asdict(limits), sort_keys=True),),
@@ -127,6 +134,38 @@ class ExpoLedger:
                 WHERE id = 1
                 """,
                 (session_id, min(now + self.limits.capture_ttl_s, self.limits.ends_at)),
+            )
+            db.execute("INSERT INTO issued_sessions (id) VALUES (?)", (session_id,))
+            return None
+
+    def issued_session(self, session_id: str) -> bool:
+        with self._transaction() as (db, _):
+            return (
+                db.execute(
+                    "SELECT id FROM issued_sessions WHERE id = ?", (session_id,)
+                ).fetchone()
+                is not None
+            )
+
+    def reserve_request(self) -> str | None:
+        """Global authenticated ingress rate and total, persisted across restarts."""
+        with self._transaction() as (db, row):
+            now = time.time()
+            if not self._open(now):
+                return "expo_window_closed"
+            if row["requests"] >= self.limits.requests_per_window:
+                return "expo_limit"
+            second = int(now)
+            # Clock rollback does not grant another burst.
+            if second < row["rate_second"]:
+                return "expo_limit"
+            count = row["rate_count"] if second == row["rate_second"] else 0
+            db.execute("UPDATE window SET requests = requests + 1 WHERE id = 1")
+            if count >= self.limits.requests_per_second:
+                return "expo_limit"
+            db.execute(
+                "UPDATE window SET rate_second = ?, rate_count = ? WHERE id = 1",
+                (second, count + 1),
             )
             return None
 
