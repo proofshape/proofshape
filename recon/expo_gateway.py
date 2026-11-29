@@ -49,9 +49,9 @@ class ExpoGateway:
             return
 
         async def refuse(status: int, code: str, message: str) -> None:
-            await JSONResponse(
-                {"code": code, "message": message}, status_code=status
-            )(scope, receive, send)
+            await JSONResponse({"code": code, "message": message}, status_code=status)(
+                scope, receive, send
+            )
 
         path, method = scope["path"], scope["method"]
         match = _SESSION_ROUTE.fullmatch(path)
@@ -74,7 +74,9 @@ class ExpoGateway:
             await refuse(429, rejection, "Demo window or request budget exhausted.")
             return
         if match and not self.ledger.issued_session(match[1]):
-            await refuse(403, "expo_access_denied", "Session is outside this demo window.")
+            await refuse(
+                403, "expo_access_denied", "Session is outside this demo window."
+            )
             return
         if any(key == b"range" for key, _ in headers):
             await refuse(403, "expo_access_denied", "Partial downloads are disabled.")
@@ -108,7 +110,9 @@ class ExpoGateway:
             except TimeoutError:
                 body = None
             if body is None:
-                await refuse(413, "expo_limit", "Request exceeds demo size or time limit.")
+                await refuse(
+                    413, "expo_limit", "Request exceeds demo size or time limit."
+                )
                 return
             if not self._authorized(headers):
                 await refuse(401, "expo_access_denied", "Demo access was revoked.")
@@ -124,7 +128,11 @@ class ExpoGateway:
                 nonlocal delivered
                 if not delivered:
                     delivered = True
-                    return {"type": "http.request", "body": bytes(body), "more_body": False}
+                    return {
+                        "type": "http.request",
+                        "body": bytes(body),
+                        "more_body": False,
+                    }
                 return await receive()
 
             await self.app(scope, replay, send)
