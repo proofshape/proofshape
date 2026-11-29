@@ -770,8 +770,15 @@ def create_app(
     ledger_file = os.environ.get("PROOFSHAPE_EXPO_LEDGER")
     token_file = os.environ.get("PROOFSHAPE_EXPO_TOKEN_FILE")
     if any(value is not None for value in (limits_file, ledger_file, token_file)):
-        if not limits_file or not ledger_file or not token_file or expo_ledger is not None:
-            raise ValueError("Expo mode requires both limits and existing ledger files plus token file")
+        if (
+            not limits_file
+            or not ledger_file
+            or not token_file
+            or expo_ledger is not None
+        ):
+            raise ValueError(
+                "Expo mode requires both limits and existing ledger files plus token file"
+            )
         config = json.loads(Path(limits_file).read_text(encoding="utf-8"))
         if set(config) != set(ExpoLimits.__dataclass_fields__):
             raise ValueError("Expo mode requires explicit values for every limit")
@@ -888,9 +895,7 @@ def create_app(
     # below, neither of which CORS can add to or take away from. No cookies/credentials are
     # used, so allow_credentials stays False, which is what makes a wildcard origin valid here.
     if expo_token_path is not None and expo_ledger is not None:
-        app.add_middleware(
-            ExpoGateway, ledger=expo_ledger, token_path=expo_token_path
-        )
+        app.add_middleware(ExpoGateway, ledger=expo_ledger, token_path=expo_token_path)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["*"],
@@ -1843,7 +1848,10 @@ def create_app(
                     message="The reconstruction artifact is unavailable.",
                 ),
             )
-        if expo_ledger is not None and path.stat().st_size > expo_ledger.limits.model_bytes:
+        if (
+            expo_ledger is not None
+            and path.stat().st_size > expo_ledger.limits.model_bytes
+        ):
             return expo_error(422, "expo_limit")
         return FileResponse(path, media_type="model/gltf-binary", filename="model.glb")
 
