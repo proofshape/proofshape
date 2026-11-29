@@ -26,7 +26,8 @@ RUN set -eu; \
                 -e 's|http://security.ubuntu.com/ubuntu|https://security.ubuntu.com/ubuntu|g' \
                 /tmp/ubuntu-sources.original > /etc/apt/sources.list; \
         else \
-            sed -E "s|https?://(archive|security)\\.ubuntu\\.com/ubuntu|$mirror|g" \
+            sed -E -e "s|https?://archive[.]ubuntu[.]com/ubuntu|$mirror|g" \
+                -e "s|https?://security[.]ubuntu[.]com/ubuntu|$mirror|g" \
                 /tmp/ubuntu-sources.original > /etc/apt/sources.list; \
         fi; \
         echo "Trying Ubuntu archive: $mirror"; \
