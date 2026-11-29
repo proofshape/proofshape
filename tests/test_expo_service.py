@@ -100,6 +100,4 @@ def test_partial_expo_configuration_refuses_start(tmp_path, monkeypatch):
     monkeypatch.setenv("PROOFSHAPE_EXPO_LIMITS_FILE", str(tmp_path / "missing"))
     monkeypatch.delenv("PROOFSHAPE_EXPO_LEDGER", raising=False)
     with pytest.raises(ValueError, match="both limits"):
-        create_app(
-            data_dir=tmp_path / "sessions", orders_dir=tmp_path / "orders"
-        )
+        create_app(data_dir=tmp_path / "sessions", orders_dir=tmp_path / "orders")
