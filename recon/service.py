@@ -26,6 +26,7 @@ from pydantic import BaseModel, Field, field_validator
 # R-31: import the process guard before agent_tools -> provenance -> Open3D. The module applies
 # the macOS-only OMP_NUM_THREADS=1 guard as an import side effect; Linux is unchanged.
 from recon import runtime_env as _runtime_env  # noqa: F401
+from recon.expo_gateway import ExpoGateway
 from recon.expo_limits import ExpoLedger, ExpoLimits
 from recon.order_store import OrderStore
 from recon.spec_parser import (
@@ -73,6 +74,7 @@ ErrorCode = Literal[
     "expo_limit",
     "expo_session_inactive",
     "expo_window_closed",
+    "expo_access_denied",
 ]
 
 # A crash's exception text can name paths or internals, so the supplier gets a generic message
@@ -744,6 +746,7 @@ def create_app(
     agent_model_caller: Callable[[Any], Any] | None = None,
     agent_timeout_s: float | None = None,
     expo_ledger: ExpoLedger | None = None,
+    expo_token_path: Path | None = None,
 ) -> FastAPI:
     # R-31: keep agent_tools lazy so the runtime guard above has already run before its
     # provenance dependency can import Open3D.
@@ -765,11 +768,17 @@ def create_app(
     # Public mode is opt-in and has no implicit limits or budget reset on startup.
     limits_file = os.environ.get("PROOFSHAPE_EXPO_LIMITS_FILE")
     ledger_file = os.environ.get("PROOFSHAPE_EXPO_LEDGER")
-    if limits_file is not None or ledger_file is not None:
-        if not limits_file or not ledger_file or expo_ledger is not None:
-            raise ValueError("Expo mode requires both limits and existing ledger files")
-        limits = ExpoLimits(**json.loads(Path(limits_file).read_text(encoding="utf-8")))
-        expo_ledger = ExpoLedger(Path(ledger_file), limits)
+    token_file = os.environ.get("PROOFSHAPE_EXPO_TOKEN_FILE")
+    if any(value is not None for value in (limits_file, ledger_file, token_file)):
+        if not limits_file or not ledger_file or not token_file or expo_ledger is not None:
+            raise ValueError("Expo mode requires both limits and existing ledger files plus token file")
+        config = json.loads(Path(limits_file).read_text(encoding="utf-8"))
+        if set(config) != set(ExpoLimits.__dataclass_fields__):
+            raise ValueError("Expo mode requires explicit values for every limit")
+        expo_ledger = ExpoLedger(Path(ledger_file), ExpoLimits(**config))
+        expo_token_path = Path(token_file)
+    if expo_token_path is not None and expo_ledger is None:
+        raise ValueError("Expo gateway requires a ledger")
 
     gemini_key = os.environ.get("GEMINI_API_KEY", "")
     if expo_ledger is not None:
@@ -878,6 +887,10 @@ def create_app(
     # bearer token (checked at its proxy, never in this app) and the known-order-code check
     # below, neither of which CORS can add to or take away from. No cookies/credentials are
     # used, so allow_credentials stays False, which is what makes a wildcard origin valid here.
+    if expo_token_path is not None and expo_ledger is not None:
+        app.add_middleware(
+            ExpoGateway, ledger=expo_ledger, token_path=expo_token_path
+        )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["*"],
@@ -1827,6 +1840,8 @@ def create_app(
                     message="The reconstruction artifact is unavailable.",
                 ),
             )
+        if expo_ledger is not None and path.stat().st_size > expo_ledger.limits.model_bytes:
+            return expo_error(422, "expo_limit")
         return FileResponse(path, media_type="model/gltf-binary", filename="model.glb")
 
     return app
