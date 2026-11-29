@@ -30,16 +30,23 @@ def test_ingress_revocation_scope_and_limits(tmp_path, monkeypatch):
     with TestClient(app) as client:
         assert client.post("/v1/sessions").status_code == 401
         assert client.post("/v1/orders", headers=headers).status_code == 403
-        assert client.get(
-            "/v1/sessions/sess_000000000000/model.glb", headers=headers
-        ).status_code == 403
-        assert client.post(
-            "/v1/sessions", headers=headers, content=b"x" * 4097
-        ).status_code == 413
+        assert (
+            client.get(
+                "/v1/sessions/sess_000000000000/model.glb", headers=headers
+            ).status_code
+            == 403
+        )
+        assert (
+            client.post(
+                "/v1/sessions", headers=headers, content=b"x" * 4097
+            ).status_code
+            == 413
+        )
         assert not calls
-        assert client.post(
-            "/v1/sessions", headers=headers, content=b"{}"
-        ).status_code == 200
+        assert (
+            client.post("/v1/sessions", headers=headers, content=b"{}").status_code
+            == 200
+        )
         assert calls == [b"{}"]
         token.unlink()
         assert client.post("/v1/sessions", headers=headers).status_code == 401
@@ -52,7 +59,16 @@ def test_ingress_revocation_scope_and_limits(tmp_path, monkeypatch):
 def test_request_budget_and_issued_scope_survive_restart(tmp_path, monkeypatch):
     monkeypatch.setattr(expo_limits.time, "time", lambda: 1000)
     limits = ExpoLimits(
-        900, 1200, 100, 6, 3, 3, 10, 20, 30, requests_per_window=3,
+        900,
+        1200,
+        100,
+        6,
+        3,
+        3,
+        10,
+        20,
+        30,
+        requests_per_window=3,
         requests_per_second=1,
     )
     path = tmp_path / "window.sqlite"
