@@ -176,6 +176,23 @@ class ExpoLedger:
             db.execute("UPDATE window SET phase = 'reconstructing' WHERE id = 1")
             return None
 
+    def release_expired_capture(self, session_id: str) -> bool:
+        """Release only a capture owned by a drained, serialized service caller.
+
+        A reconstruction is never freed based on its clock alone.
+        """
+        with self._transaction() as (db, row):
+            if (
+                row["active"] != session_id
+                or row["phase"] != "capturing"
+                or time.time() < row["deadline"]
+            ):
+                return False
+            db.execute(
+                "UPDATE window SET active = NULL, phase = NULL, deadline = NULL WHERE id = 1"
+            )
+            return True
+
     def release_drained(self, session_id: str) -> bool:
         """Caller must prove all frame/agent/reconstruction work has drained.
 
