@@ -79,7 +79,8 @@ export type ErrorCode =
   | "expo_busy"
   | "expo_limit"
   | "expo_session_inactive"
-  | "expo_window_closed";
+  | "expo_window_closed"
+  | "expo_access_denied";
 
 export interface ErrorDetail {
   code: ErrorCode;
