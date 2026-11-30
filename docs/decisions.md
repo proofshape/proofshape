@@ -1845,6 +1845,18 @@ Dalwalyk requires explicit agreement first. Until both agree and the decision
 lands, retain the diagnostic. #456 remains open. No absence of a diagnostic
 establishes accuracy. Add an expo-only omission test if the policy is approved.
 
+*Outcome (2026-11-30 UTC):* [Tabeen's review of #469](https://github.com/proofshape/proofshape/pull/469)
+at 05:12 UTC and [Dalwalyk's explicit agreement](https://github.com/proofshape/proofshape/pull/469)
+at 06:41 UTC settle all three proposals: the runbook's finite usage maximums (with
+both Gemini lanes enabled), the expo-only #456 diagnostic omission, and the expanded
+supervised Stage B scope. The limits remain hard caps, not measured capacity or
+permission to spend. #469 merged as `7cd8b44` on both code approvals; this follow-up
+records and implements the separately agreed policy. On merge of this follow-up,
+the Stage B amendment and narrow omission take effect. No public access before
+Stage A, no general expo access before verified B/C and separate authorization.
+#456 stays open for the measured reliability fix; D-084, registration and all
+verdict rules remain unchanged.
+
 ---
 
 **D-073 · G-04: the board reference's σ_floor, from heights only, is 0.86 mm — edges are not

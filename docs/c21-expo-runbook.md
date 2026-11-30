@@ -1,6 +1,6 @@
-# C-21 AWS expo: proposed bounded deployment checklist
+# C-21 AWS expo: agreed bounded deployment checklist
 
-**Review required; not permission to start EC2 or enable Pages.** This is the
+**Deployment verification required; not permission to start EC2 or enable Pages.** This is the
 implementation handoff for #469, #338 and #470 under D-072 and #467. The M2
 defense, I4 and backup recording stay unchanged. No additional paid resource
 is authorized.
@@ -8,20 +8,21 @@ is authorized.
 **Nov 29 revision:** Gemini-enabled guidance and VLM supervision are required
 for the intended expo mode. The prior zero-paid proposal is withdrawn.
 Public startup rejects a missing provider key or missing/insufficient budgets.
-The bounded implementation, proposed numerical limits and real provider
-verification require both teammates' approval before Stage A.
+#469 is merged; both teammates explicitly agreed to the limits, #456 policy
+and Stage B scope. See the dated D-072 outcome. Private Stage A evidence
+and owner authorization for each actual window remain mandatory.
 
-## Proposed scope and limits (both teammates and owner must agree)
+## Agreed scope and hard maximums
 
 Use a single existing T4 EC2 instance and the immutable main-built GHCR digest,
 one worker, one active session, staff-created non-sensitive orders only.
 Use a fresh, explicitly provisioned ledger for each separately approved window;
 never recreate it on restart or replenish it during an active window.
 
-Proposed **maximum** for a two-hour supervised Stage B window, within the
+Agreed **maximum** for a two-hour supervised Stage B window, within the
 four-hour automatic-stop cap:
 
-| Control | Proposed value |
+| Control | Agreed maximum |
 |---|---|
 | Window | 120 min, absolute UTC start and end |
 | Capture expiry | 15 min, never beyond window end |
@@ -39,12 +40,12 @@ four-hour automatic-stop cap:
 | Disk | proposed hard 20 GiB dedicated data filesystem, separate bounded 1 GiB temporary storage; verify capacity and real enforcement |
 | TLS proxy | 10 requests/s global, burst 10, 8 concurrent connections, 3 MiB + 16 KiB body cap |
 
-These values are proposals, not measured capacity or a cost guarantee. Stage A
+These agreed caps are not measured capacity or a cost guarantee. Stage A
 must prove ordinary 20–30 frame capture fits; record actual cost/credit balance,
 image digest, request and disk usage. If not, obtain agreement before changing
 limits, or use the M2 fallback. Do not silently reset or extend a window.
 
-## Gemini-enabled guidance and inspection (team agreement required)
+## Gemini-enabled guidance and inspection
 
 Keep both the existing Gemini agent and sampled-frame VLM live, with the same
 automatic coverage gate and one shared ledger-protected Finish transition.
@@ -93,7 +94,7 @@ A geometrically eligible clean CAD case may Pass only after the required
 sampled VLM checks have passed; a geometric Fail and intake Unverifiable
 remain unchanged. Never weaken D-084 to make a demonstration Pass.
 
-## Proposed Android and remote acceptance amendment
+## Agreed Android and remote acceptance amendment
 
 Under D-072 Stage B, after successful Stage A, request one supervised iPhone
 session and one Android Chrome session on the same hosted release from different
@@ -111,14 +112,15 @@ response: the phone must resume reconstruction polling on
 session_already_finished without a second job.
 If a behavior fix is needed, land it before Dec 2, re-run the relevant checks
 and reauthorize; no behavior changes Dec 3–4. Stage C remains mandatory even
-on failure. The D-072 amendment must be agreed before applying these steps.
+on failure. The D-072 amendment applies once the policy follow-up is merged.
 
-For #456 propose suppressing the unreliable CAD free-scale warning **only in
-expo mode**, not changing registration, verdict, threshold or M2 behavior.
-Do not describe absent warnings as evidence of accuracy or substitution.
-Tabeen agreed in #469; Dalwalyk's agreement is outstanding. The proposal is
-recorded in D-072; the current service retains the diagnostic until both
-agree. No public inspection until resolved and the chosen policy is tested.
+For #456 omit the unreliable CAD free-scale warning **only in expo mode**,
+not changing registration, verdict, threshold or M2 behavior. The report
+shows the diagnostic as not checked. Do not describe absent warnings as
+evidence of accuracy or substitution. Both teammates explicitly agreed on
+#469; the dated D-072 outcome records this narrow exception. Verify omission
+and ordinary-mode retention in tests and the live report. #456 remains open
+for the reliability fix.
 
 ## A — private verification (Pages flags OFF)
 
@@ -133,7 +135,7 @@ agree. No public inspection until resolved and the chosen policy is tested.
    service or unguarded route. Never share buyer/provider credentials. Use
    fresh window-scoped paths; do not expose previous sessions or files.
 3. Create a JSON limits file with **every** field from ExpoLimits. For the
-   proposed values: starts_at/ends_at are approved UTC epoch seconds,
+   agreed values: starts_at/ends_at are approved UTC epoch seconds,
    capture_ttl_s=900, attempts=12, sessions=4, frames_per_session=30,
    bytes_per_frame=3145728, bytes_per_session=62914560,
    bytes_per_window=251658240, requests_per_window=2000,
