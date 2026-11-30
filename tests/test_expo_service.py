@@ -72,9 +72,18 @@ def test_expo_http_limits_and_manual_finish(expo):
         assert not calls
         assert client.post(f"/v1/sessions/{sid}/finish").status_code == 202
         assert len(calls) == 1
-        assert client.post(f"/v1/sessions/{sid}/finish").status_code == 409
+        retry = client.post(f"/v1/sessions/{sid}/finish")
+        assert retry.status_code == 409
+        assert retry.json()["code"] == "session_already_finished"
         assert len(calls) == 1
         assert start(client).status_code == 201
+        retry = client.post(f"/v1/sessions/{sid}/finish")
+        assert retry.status_code == 409
+        assert retry.json()["code"] == "session_already_finished"
+        assert len(calls) == 1
+        assert client.get(f"/v1/sessions/{sid}/reconstruction").json()[
+            "status"
+        ] == "complete"
 
 
 def test_expired_capture_can_be_replaced_but_not_reused(expo, monkeypatch):
