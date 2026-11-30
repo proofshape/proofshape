@@ -14,6 +14,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from typing import Literal
 
 
 @dataclass(frozen=True)
@@ -32,10 +33,33 @@ class ExpoLimits:
     requests_per_window: int = 1000
     requests_per_second: int = 10
     model_bytes: int = 20_000_000
+    # Zero disables this lane until explicit, reviewed budgets are provided.
+    gemini_agent_calls_per_session: int = 0
+    gemini_agent_calls_per_window: int = 0
+    gemini_agent_tokens_per_session: int = 0
+    gemini_agent_tokens_per_window: int = 0
+    gemini_vlm_calls_per_session: int = 0
+    gemini_vlm_calls_per_window: int = 0
+    gemini_vlm_tokens_per_session: int = 0
+    gemini_vlm_tokens_per_window: int = 0
 
     def __post_init__(self) -> None:
-        if any(type(value) is not int or value <= 0 for value in asdict(self).values()):
-            raise ValueError("Expo limits must be positive integers")
+        for name, value in asdict(self).items():
+            minimum = 0 if name.startswith("gemini_") else 1
+            if type(value) is not int or value < minimum:
+                raise ValueError(f"Invalid expo limit: {name}")
+        for lane in ("agent", "vlm"):
+            calls_session = getattr(self, f"gemini_{lane}_calls_per_session")
+            calls_window = getattr(self, f"gemini_{lane}_calls_per_window")
+            tokens_session = getattr(self, f"gemini_{lane}_tokens_per_session")
+            tokens_window = getattr(self, f"gemini_{lane}_tokens_per_window")
+            values = (calls_session, calls_window, tokens_session, tokens_window)
+            if any(values) and (
+                not all(values)
+                or calls_session > calls_window
+                or tokens_session > tokens_window
+            ):
+                raise ValueError(f"Invalid Gemini {lane} budgets")
         duration = self.ends_at - self.starts_at
         if not 0 < duration <= 4 * 60 * 60:
             raise ValueError("Expo window must be positive and at most four hours")
@@ -85,6 +109,17 @@ class ExpoLedger:
                 """
             )
             db.execute("CREATE TABLE issued_sessions (id TEXT PRIMARY KEY)")
+            db.execute(
+                """
+                CREATE TABLE gemini_reservations (
+                    session_id TEXT NOT NULL,
+                    lane TEXT NOT NULL CHECK (lane IN ('agent', 'vlm')),
+                    calls INTEGER NOT NULL DEFAULT 0,
+                    tokens INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY (session_id, lane)
+                )
+                """
+            )
             db.execute(
                 "INSERT INTO window (id, config) VALUES (1, ?)",
                 (json.dumps(asdict(limits), sort_keys=True),),
@@ -169,6 +204,66 @@ class ExpoLedger:
             db.execute(
                 "UPDATE window SET rate_second = ?, rate_count = ? WHERE id = 1",
                 (second, count + 1),
+            )
+            return None
+
+    def reserve_gemini(
+        self, session_id: str, lane: Literal["agent", "vlm"], token_ceiling: int
+    ) -> str | None:
+        """Charge a conservative input+output ceiling before one provider attempt.
+
+        Separate lanes prevent guidance from spending the VLM safety budget.
+        Never refund an attempt on timeout, error, or process restart. Callers
+        must prove the ceiling and disable SDK retries before enabling this.
+        """
+        if lane not in ("agent", "vlm"):
+            raise ValueError("Unknown Gemini budget lane")
+        if type(token_ceiling) is not int or token_ceiling <= 0:
+            raise ValueError("Gemini token ceiling must be a positive integer")
+        with self._transaction() as (db, row):
+            now = time.time()
+            if not self._open(now):
+                return "expo_window_closed"
+            if (
+                row["active"] != session_id
+                or row["phase"] not in ("capturing", "reconstructing")
+                or (row["phase"] == "capturing" and now >= row["deadline"])
+                or (lane == "agent" and row["phase"] != "capturing")
+            ):
+                return "expo_session_inactive"
+            per_session = db.execute(
+                """
+                SELECT calls, tokens FROM gemini_reservations
+                WHERE session_id = ? AND lane = ?
+                """,
+                (session_id, lane),
+            ).fetchone()
+            calls, tokens = per_session if per_session else (0, 0)
+            total_calls, total_tokens = db.execute(
+                """
+                SELECT COALESCE(SUM(calls), 0), COALESCE(SUM(tokens), 0)
+                FROM gemini_reservations WHERE lane = ?
+                """,
+                (lane,),
+            ).fetchone()
+            limits = self.limits
+            if (
+                calls + 1 > getattr(limits, f"gemini_{lane}_calls_per_session")
+                or total_calls + 1 > getattr(limits, f"gemini_{lane}_calls_per_window")
+                or tokens + token_ceiling
+                > getattr(limits, f"gemini_{lane}_tokens_per_session")
+                or total_tokens + token_ceiling
+                > getattr(limits, f"gemini_{lane}_tokens_per_window")
+            ):
+                return "expo_limit"
+            db.execute(
+                """
+                INSERT INTO gemini_reservations (session_id, lane, calls, tokens)
+                VALUES (?, ?, 1, ?)
+                ON CONFLICT(session_id, lane) DO UPDATE
+                SET calls = calls + 1, tokens = tokens + excluded.tokens
+                """,
+                (session_id, lane, token_ceiling),
             )
             return None
 

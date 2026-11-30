@@ -5,6 +5,13 @@ implementation handoff for #469, #338 and #470 under D-072 and #467. The M2
 defense, I4 and backup recording stay unchanged. No additional paid resource
 is authorized.
 
+**Nov 29 revision in progress:** owner has withdrawn zero-paid Gemini as the
+intended expo mode. The zero-paid settings and acceptance below are historical
+proposal/test evidence only, not an authorized deployment recipe. A bounded
+Gemini-enabled implementation, new numeric budgets and both approvals are
+required before Stage A. The ledger now reserves agent and VLM calls/tokens
+separately; provider integration and ceiling verification are not yet complete.
+
 ## Proposed scope and limits (both teammates and owner must agree)
 
 Use a single existing T4 EC2 instance and the immutable main-built GHCR digest,

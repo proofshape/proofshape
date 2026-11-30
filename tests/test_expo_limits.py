@@ -108,3 +108,63 @@ def test_expiry_does_not_release_running_work(tmp_path, limits, monkeypatch):
     assert ledger.reserve_session("three", known_order=True) == "expo_window_closed"
     assert ledger.release_drained("two")
     assert ledger.reserve_session("three", known_order=True) == "expo_window_closed"
+
+
+def test_gemini_reservations_isolate_lanes_and_survive_restart(tmp_path, limits):
+    limits = replace(
+        limits,
+        gemini_agent_calls_per_session=2,
+        gemini_agent_calls_per_window=3,
+        gemini_agent_tokens_per_session=20,
+        gemini_agent_tokens_per_window=30,
+        gemini_vlm_calls_per_session=3,
+        gemini_vlm_calls_per_window=6,
+        gemini_vlm_tokens_per_session=60,
+        gemini_vlm_tokens_per_window=120,
+    )
+    path = tmp_path / "window.sqlite"
+    ledger = ExpoLedger.initialize(path, limits)
+    assert ledger.reserve_session("one", known_order=True) is None
+    assert ledger.reserve_gemini("one", "agent", 10) is None
+    assert ledger.reserve_gemini("one", "agent", 10) is None
+    assert ledger.reserve_gemini("one", "agent", 1) == "expo_limit"
+    assert ledger.reserve_gemini("one", "vlm", 20) is None
+    assert ledger.begin_reconstruction("one") is None
+    assert ledger.reserve_gemini("one", "agent", 1) == "expo_session_inactive"
+    assert ledger.reserve_gemini("one", "vlm", 20) is None
+    assert ledger.release_drained("one")
+    ledger = ExpoLedger(path, limits)
+    assert ledger.reserve_session("two", known_order=True) is None
+    assert ledger.reserve_gemini("one", "vlm", 1) == "expo_session_inactive"
+    assert ledger.reserve_gemini("two", "agent", 11) == "expo_limit"
+    assert ledger.reserve_gemini("two", "agent", 10) is None
+    assert ledger.reserve_gemini("two", "agent", 1) == "expo_limit"
+    assert ledger.reserve_gemini("two", "vlm", 20) is None
+
+
+def test_gemini_budget_atomic_and_disabled_by_default(tmp_path, limits):
+    disabled = ExpoLedger.initialize(tmp_path / "disabled.sqlite", limits)
+    assert disabled.reserve_session("one", known_order=True) is None
+    assert disabled.reserve_gemini("one", "agent", 1) == "expo_limit"
+    with pytest.raises(ValueError):
+        replace(limits, gemini_agent_calls_per_session=1)
+    limits = replace(
+        limits,
+        gemini_agent_calls_per_session=1,
+        gemini_agent_calls_per_window=1,
+        gemini_agent_tokens_per_session=10,
+        gemini_agent_tokens_per_window=10,
+    )
+    path = tmp_path / "enabled.sqlite"
+    ledger = ExpoLedger.initialize(path, limits)
+    assert ledger.reserve_session("one", known_order=True) is None
+    barrier = Barrier(2)
+
+    def reserve(_):
+        other = ExpoLedger(path, limits)
+        barrier.wait()
+        return other.reserve_gemini("one", "agent", 10)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(reserve, range(2)))
+    assert set(results) == {None, "expo_limit"}
