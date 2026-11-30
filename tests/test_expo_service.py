@@ -1,11 +1,13 @@
 """C-21 opt-in HTTP admission; the normal service remains unchanged."""
 
+from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 
-from recon import expo_limits
+from recon import expo_limits, service
 from recon.expo_limits import ExpoLedger, ExpoLimits
 from recon.service import create_app
 
@@ -111,3 +113,88 @@ def test_partial_expo_configuration_refuses_start(tmp_path, monkeypatch):
     monkeypatch.delenv("PROOFSHAPE_EXPO_LEDGER", raising=False)
     with pytest.raises(ValueError, match="both limits"):
         create_app(data_dir=tmp_path / "sessions", orders_dir=tmp_path / "orders")
+
+
+def test_public_expo_requires_both_gemini_lanes(tmp_path, expo, monkeypatch):
+    limits = ExpoLimits(900, 1200, 100, 10, 3, 3, 100, 300, 600)
+    ledger = ExpoLedger.initialize(tmp_path / "public.sqlite", limits)
+    with pytest.raises(ValueError, match="Public expo requires Gemini"):
+        create_app(
+            data_dir=tmp_path / "public-sessions",
+            orders_dir=tmp_path / "public-orders",
+            expo_ledger=ledger,
+            expo_token_path=tmp_path / "token",
+        )
+
+
+def test_public_expo_guidance_and_vlm_are_metered(tmp_path, monkeypatch):
+    monkeypatch.setattr(expo_limits.time, "time", lambda: 1000)
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    base = ExpoLimits(900, 1200, 100, 10, 3, 3, 100, 300, 600)
+    limits = replace(
+        base,
+        gemini_agent_calls_per_session=8,
+        gemini_agent_calls_per_window=16,
+        gemini_agent_tokens_per_session=2_000_000,
+        gemini_agent_tokens_per_window=3_000_000,
+        gemini_vlm_calls_per_session=3,
+        gemini_vlm_calls_per_window=6,
+        gemini_vlm_tokens_per_session=3_000_000,
+        gemini_vlm_tokens_per_window=4_000_000,
+    )
+    ledger = ExpoLedger.initialize(tmp_path / "window.sqlite", limits)
+    calls = {"agent": 0, "vlm": 0, "recon": 0}
+    usage = SimpleNamespace(
+        prompt_token_count=20,
+        candidates_token_count=10,
+        total_token_count=30,
+    )
+
+    def agent(_state):
+        calls["agent"] += 1
+        return SimpleNamespace(
+            text='{"done":true,"message":"Gemini guidance"}',
+            usage_metadata=usage,
+        )
+
+    def inspector(frame, reference):
+        calls["vlm"] += 1
+        return SimpleNamespace(
+            text=(
+                '{"same_part":true,"hands_occluding":false,"screen_photo":false,'
+                '"lighting_adequate":true,"hint":"Gemini VLM"}'
+            ),
+            usage_metadata=usage,
+            candidates=[SimpleNamespace(finish_reason="STOP")],
+            prompt_feedback=None,
+        )
+
+    def pipeline(_frames, artifacts):
+        calls["recon"] += 1
+        artifacts.mkdir(parents=True, exist_ok=True)
+        path = artifacts / "model.glb"
+        path.write_bytes(b"test model")
+        return {"glb_path": path}
+
+    monkeypatch.setattr("recon.agent_model.GeminiAgentCaller", lambda _key: agent)
+    monkeypatch.setattr(service, "GeminiInspector", lambda _key: inspector)
+    app = create_app(
+        data_dir=tmp_path / "sessions",
+        orders_dir=tmp_path / "orders",
+        known_order_codes={"PO-TEST"},
+        pipeline_runner=pipeline,
+        expo_ledger=ledger,
+    )
+    with TestClient(app) as client:
+        sid = start(client).json()["session_id"]
+        for _ in range(3):
+            assert upload(client, sid).status_code == 202
+        message = client.get(f"/v1/sessions/{sid}/agent-message").json()
+        assert message["message"] == "Gemini guidance"
+        assert message["fallback_reason"] is None
+        assert client.post(f"/v1/sessions/{sid}/finish").status_code == 202
+        assert calls == {"agent": 3, "vlm": 2, "recon": 1}
+        retry = client.post(f"/v1/sessions/{sid}/finish")
+        assert retry.json()["code"] == "session_already_finished"
+        assert calls["recon"] == 1
+        assert start(client).status_code == 201
