@@ -816,8 +816,12 @@ export function mountAppShell(root: HTMLElement, options: AppShellOptions): AppS
           return;
         }
         if (!result.ok) {
-          // A real 404 means this session is gone, not "the current background turn is late."
+          // Only temporary contention belongs in the bounded final-turn retry policy.
+          // Revoked/expired access, a missing session and exhausted budgets stay terminal.
           agentConversation.transportUnavailable();
+          if (waitForCurrentTurn && result.status === 429 && result.error.code === "expo_busy") {
+            continue;
+          }
           return;
         }
         agentConversation.show(result.body);
@@ -1194,6 +1198,15 @@ async function pollReconstruction(
     }
 
     if (!result.ok) {
+      // Temporary ingress contention consumes one ordinary polling attempt,
+      // just like pending. Permanent authorization/budget refusals stay errors.
+      if (result.status === 429 && result.error.code === "expo_busy") {
+        setStatus(target, "Reconstruction service busy — retrying…", "info");
+        if (attempt < maxAttempts) {
+          await delay(intervalMs);
+        }
+        continue;
+      }
       setStatus(target, `Could not fetch reconstruction — ${result.error.message}`, "error");
       return "error";
     }

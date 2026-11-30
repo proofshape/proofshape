@@ -1825,6 +1825,26 @@ approval and merge; until then existing D-072 public-host conditions remain in f
 
 *Outcome (2026-11-28):* #466 merged as `30ae90d`; Dalwalyk explicitly approved the revised head `69b97bd` in [#466](https://github.com/proofshape/proofshape/pull/466) at 08:36 UTC, and [Tabeen explicitly agreed](https://github.com/proofshape/proofshape/pull/466#issuecomment-7236849005) to the merged text at 08:50 UTC. Both agreements are now recorded; the expo-only amendment is effective. This is not evidence that any usage control, #456 policy, automatic stop or stage A/B/C has passed. Pages remains fail-closed until the agreed deployment gates are satisfied.
 
+*Proposed additional amendment (2026-11-29, #469; not effective until both other
+members explicitly agree and merge):* replace Stage B's one Pages/iPhone session with
+one supervised Pages/iPhone and one Android Chrome session from different networks,
+plus at most two staff sessions, sequential, within the same approved aggregate
+limits and before the Dec 2 behavior-change boundary. All Stage A and C gates,
+M2 defense, freeze and separate expo authorization remain unchanged. Keep Gemini
+agent and sampled VLM enabled under approved finite budgets; fallback is only for
+provider errors or exhaustion, not the planned expo. Tabeen agreed to this scope
+and the proposed numeric maximums on #469 (2026-11-30 05:12 UTC); Dalwalyk's
+2026-11-30 04:57 UTC review explicitly did not approve the scope
+or budgets. Both agreements remain required.
+
+*Proposed #456 interim decision (2026-11-29, #469; not effective):* suppress only
+the CAD free-scale agreement diagnostic in expo mode, leaving D-007/D-039,
+registration, observed verdicts and M2 behavior unchanged elsewhere. Tabeen
+agreed in his 05:12 UTC review on 2026-11-30, citing 7/10 correct parts flagged;
+Dalwalyk requires explicit agreement first. Until both agree and the decision
+lands, retain the diagnostic. #456 remains open. No absence of a diagnostic
+establishes accuracy. Add an expo-only omission test if the policy is approved.
+
 ---
 
 **D-073 · G-04: the board reference's σ_floor, from heights only, is 0.86 mm — edges are not

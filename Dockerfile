@@ -11,9 +11,43 @@ LABEL org.opencontainers.image.source="https://github.com/proofshape/proofshape"
 # git: requirements-gpu.txt pins VGGT to an upstream commit via git+https.
 # Open3D's CPU RaycastingScene is used by provenance at runtime. Its wheel links against X11/GL
 # and OpenMP even though ProofShape never opens a GUI window inside the container.
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends git libgl1 libgomp1 libx11-6 \
-    && rm -rf /var/lib/apt/lists/*
+# CI timed out on Canonical's archive/security endpoints over both HTTP and
+# HTTPS. Use independent registered Ubuntu archive mirrors, each with the same
+# jammy, updates, backports and security pockets and normal APT signature checks.
+# Try a complete signed index update AND package download before installing;
+# failed mirrors cannot leave a half-installed package set. Restore the
+# upstream source configuration after installation.
+RUN set -eu; \
+    cp /etc/apt/sources.list /tmp/ubuntu-sources.original; \
+    ready=0; \
+    for mirror in https://mirror.fcix.net/ubuntu https://mirror.its.umich.edu/ubuntu canonical; do \
+        if [ "$mirror" = canonical ]; then \
+            sed -e 's|http://archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' \
+                -e 's|http://security.ubuntu.com/ubuntu|https://security.ubuntu.com/ubuntu|g' \
+                /tmp/ubuntu-sources.original > /etc/apt/sources.list; \
+        else \
+            sed -E -e "s|https?://archive[.]ubuntu[.]com/ubuntu|$mirror|g" \
+                -e "s|https?://security[.]ubuntu[.]com/ubuntu|$mirror|g" \
+                /tmp/ubuntu-sources.original > /etc/apt/sources.list; \
+        fi; \
+        echo "Trying Ubuntu archive: $mirror"; \
+        rm -rf /var/lib/apt/lists/*; \
+        apt-get clean; \
+        if timeout 150s apt-get -o Acquire::Retries=0 -o Acquire::https::Timeout=15 \
+                -o APT::Update::Error-Mode=any update \
+            && timeout 180s apt-get -o Acquire::Retries=0 -o Acquire::https::Timeout=15 \
+                install -y --download-only --no-install-recommends git libgl1 libgomp1 libx11-6; then \
+            ready=1; \
+            echo "Ubuntu dependency download succeeded: $mirror"; \
+            break; \
+        fi; \
+        echo "Ubuntu archive attempt failed: $mirror" >&2; \
+    done; \
+    if [ "$ready" != 1 ]; then echo "All Ubuntu archives failed" >&2; exit 1; fi; \
+    apt-get install -y --no-download --no-install-recommends git libgl1 libgomp1 libx11-6; \
+    mv /tmp/ubuntu-sources.original /etc/apt/sources.list; \
+    rm -rf /var/lib/apt/lists/*; \
+    apt-get clean
 
 WORKDIR /app
 

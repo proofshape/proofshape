@@ -26,6 +26,8 @@ from pydantic import BaseModel, Field, field_validator
 # R-31: import the process guard before agent_tools -> provenance -> Open3D. The module applies
 # the macOS-only OMP_NUM_THREADS=1 guard as an import side effect; Linux is unchanged.
 from recon import runtime_env as _runtime_env  # noqa: F401
+from recon.expo_gateway import ExpoGateway
+from recon.expo_limits import ExpoLedger, ExpoLimits, GeminiBudgetRefused
 from recon.order_store import OrderStore
 from recon.spec_parser import (
     GeminiSpecParser,
@@ -33,7 +35,7 @@ from recon.spec_parser import (
     parse_spec_response,
     unparsed,
 )
-from recon.vlm_check import VlmSupervisor
+from recon.vlm_check import GeminiInspector, VlmSupervisor
 
 MIN_FINISH_FRAMES = 3
 
@@ -68,6 +70,11 @@ ErrorCode = Literal[
     # Contract v1.1 (A-11, D-056).
     "malformed_request",
     "internal_error",
+    "expo_busy",
+    "expo_limit",
+    "expo_session_inactive",
+    "expo_window_closed",
+    "expo_access_denied",
 ]
 
 # A crash's exception text can name paths or internals, so the supplier gets a generic message
@@ -246,8 +253,8 @@ class SessionStore:
     def record_path(self, session_id: str) -> Path:
         return self.session_dir(session_id) / "session.json"
 
-    def create(self, order_code: str) -> dict[str, Any]:
-        session_id = f"sess_{uuid.uuid4().hex[:12]}"
+    def create(self, order_code: str, session_id: str | None = None) -> dict[str, Any]:
+        session_id = session_id or f"sess_{uuid.uuid4().hex[:12]}"
         record = {
             "session_id": session_id,
             "order_code": order_code,
@@ -738,6 +745,8 @@ def create_app(
     spec_parser: Callable[[str], Any] | None = None,
     agent_model_caller: Callable[[Any], Any] | None = None,
     agent_timeout_s: float | None = None,
+    expo_ledger: ExpoLedger | None = None,
+    expo_token_path: Path | None = None,
 ) -> FastAPI:
     # R-31: keep agent_tools lazy so the runtime guard above has already run before its
     # provenance dependency can import Open3D.
@@ -756,10 +765,120 @@ def create_app(
         if buyer_key is not None
         else os.environ.get("PROOFSHAPE_BUYER_KEY", "")
     )
+    # Public mode is opt-in and has no implicit limits or budget reset on startup.
+    limits_file = os.environ.get("PROOFSHAPE_EXPO_LIMITS_FILE")
+    ledger_file = os.environ.get("PROOFSHAPE_EXPO_LEDGER")
+    token_file = os.environ.get("PROOFSHAPE_EXPO_TOKEN_FILE")
+    if any(value is not None for value in (limits_file, ledger_file, token_file)):
+        if (
+            not limits_file
+            or not ledger_file
+            or not token_file
+            or expo_ledger is not None
+        ):
+            raise ValueError(
+                "Expo mode requires both limits and existing ledger files plus token file"
+            )
+        config = json.loads(Path(limits_file).read_text(encoding="utf-8"))
+        if set(config) != set(ExpoLimits.__dataclass_fields__):
+            raise ValueError("Expo mode requires explicit values for every limit")
+        expo_ledger = ExpoLedger(Path(ledger_file), ExpoLimits(**config))
+        expo_token_path = Path(token_file)
+    if expo_token_path is not None and expo_ledger is None:
+        raise ValueError("Expo gateway requires a ledger")
+
     gemini_key = os.environ.get("GEMINI_API_KEY", "")
-    supervisor = vlm_supervisor or VlmSupervisor(gemini_key)
+    # Published model input + output limit for gemini-3.5-flash-lite. Reserve
+    # the entire ceiling, including thinking, before a single SDK attempt.
+    # https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite
+    gemini_ceiling = 1_048_576 + 65_536
+    expo_gemini = False
+    if expo_ledger is not None:
+        if any(
+            provider is not None
+            for provider in (vlm_supervisor, spec_parser, agent_model_caller)
+        ):
+            raise ValueError("Expo mode does not permit injected paid providers")
+        limits = expo_ledger.limits
+        expo_gemini = all(
+            getattr(limits, f"gemini_{lane}_calls_per_session") > 0
+            and getattr(limits, f"gemini_{lane}_tokens_per_session") >= gemini_ceiling
+            for lane in ("agent", "vlm")
+        ) and bool(gemini_key)
+        # Public mode must include both real providers, never silently downgrade
+        # to the old manual-only demo. Zero budgets remain useful in private
+        # admission tests with no public gateway.
+        if expo_token_path is not None and not expo_gemini:
+            raise ValueError(
+                "Public expo requires Gemini key and both provider budgets"
+            )
+        if not expo_gemini:
+            gemini_key = ""
+
+    # Serialize store writes and paid-call admission with ledger transitions.
+    # Queued turns, live SDK calls and VLM workers all keep their slot occupied.
+    expo_lock = threading.Lock()
+    expo_owned_session: str | None = None
+    expo_completed_session: str | None = None
+    expo_pending_turns = 0
+    expo_pending_calls = 0
+
+    def guarded_gemini(
+        session_id: str, lane: Literal["agent", "vlm"], invoke: Callable[[], Any]
+    ) -> Any:
+        nonlocal expo_pending_calls
+        assert expo_ledger is not None
+        attempt_id = uuid.uuid4().hex
+        with expo_lock:
+            refusal = expo_ledger.reserve_gemini(
+                session_id, lane, gemini_ceiling, attempt_id=attempt_id
+            )
+            if refusal is not None:
+                raise GeminiBudgetRefused(f"Gemini admission refused: {refusal}")
+            expo_pending_calls += 1
+        try:
+            reply = invoke()
+            usage = getattr(reply, "usage_metadata", None)
+            total = getattr(usage, "total_token_count", None)
+            prompt = getattr(usage, "prompt_token_count", None)
+            output = getattr(usage, "candidates_token_count", None)
+            thoughts = getattr(usage, "thoughts_token_count", None)
+            # Only credible provider totals may return unused tokens. No
+            # metadata, malformed usage or transport failure retains the full
+            # ceiling. Never use a client-provided count or refund a call.
+            if (
+                type(total) is int
+                and type(prompt) is int
+                and type(output) is int
+                and prompt >= 0
+                and output >= 0
+                and (thoughts is None or (type(thoughts) is int and thoughts >= 0))
+                and total >= prompt + output + (thoughts or 0)
+                and not expo_ledger.settle_gemini(attempt_id, total)
+            ):
+                raise RuntimeError("Invalid Gemini usage settlement")
+            return reply
+        finally:
+            with expo_lock:
+                expo_pending_calls -= 1
+
+    if expo_gemini:
+        inspector = GeminiInspector(gemini_key)
+
+        def expo_inspector(frame: Path, reference: Path | None) -> Any:
+            return guarded_gemini(
+                frame.parent.parent.name,
+                "vlm",
+                lambda: inspector(frame, reference),
+            )
+
+        supervisor = VlmSupervisor(inspector=expo_inspector)
+    else:
+        supervisor = vlm_supervisor or VlmSupervisor(gemini_key)
     configured_spec_parser = spec_parser
-    if configured_spec_parser is None and gemini_key:
+    # Buyer order/spec provisioning takes place privately before expo mode;
+    # the public supplier service never enables the unmetered spec parser.
+    if configured_spec_parser is None and gemini_key and expo_ledger is None:
         configured_spec_parser = GeminiSpecParser(gemini_key)
 
     # A-15: the phone-facing agent uses A-07's existing loop. The model caller is injectable so
@@ -799,7 +918,75 @@ def create_app(
                 agent_turn_locks[session_id] = lock
             return lock
 
+    def expo_finish(
+        _store: Any,
+        session_id: str,
+        schedule_reconstruction: Callable[[str], None],
+        *,
+        min_frames: int,
+    ) -> agent_tools.FinishResult:
+        assert expo_ledger is not None
+        with expo_lock:
+            record = store.load(session_id)
+            if (
+                expo_ledger.issued_session(session_id)
+                and record is not None
+                and record["status"] == "finished"
+            ):
+                return agent_tools.FinishResult(
+                    ok=False,
+                    error_code="session_already_finished",
+                    error_message="The session is already finished.",
+                )
+            if (
+                expo_owned_session != session_id
+                or record is None
+                or record["status"] != "capturing"
+            ):
+                return agent_tools.FinishResult(
+                    ok=False,
+                    error_code="expo_session_inactive",
+                    error_message="This demo session is no longer active.",
+                )
+            if int(record["frame_count"]) < min_frames:
+                return agent_tools.FinishResult(
+                    ok=False,
+                    error_code="too_few_frames",
+                    error_message=f"At least {min_frames} frames are required.",
+                )
+            refusal = expo_ledger.begin_reconstruction(session_id)
+            if refusal is not None:
+                return agent_tools.FinishResult(
+                    ok=False,
+                    error_code=refusal,
+                    error_message="The demo cannot start another reconstruction.",
+                )
+            record = store.mark_finished(session_id)
+            schedule_reconstruction(session_id)
+            return agent_tools.FinishResult(ok=True, record=record)
+
+    def expo_maybe_release() -> None:
+        """Under expo_lock only: never release while old work is queued or live."""
+        nonlocal expo_owned_session, expo_completed_session
+        sid = expo_owned_session
+        if (
+            expo_ledger is None
+            or sid is None
+            or expo_pending_turns
+            or expo_pending_calls
+            or supervisor.has_pending(store.session_dir(sid))
+        ):
+            return
+        if expo_completed_session == sid:
+            released = expo_ledger.release_drained(sid)
+        else:
+            released = expo_ledger.release_expired_capture(sid)
+        if released:
+            expo_owned_session = None
+            expo_completed_session = None
+
     def run_agent_after_upload(session_id: str) -> None:
+        nonlocal expo_pending_turns
         scheduled_reconstructions: list[str] = []
         lock = agent_turn_lock(session_id)
         try:
@@ -808,14 +995,21 @@ def create_app(
                 if record is None or record.get("status") != "capturing":
                     return
                 caller = configured_agent_model_caller or missing_agent_model
+
+                def expo_caller(state: Any) -> Any:
+                    return guarded_gemini(session_id, "agent", lambda: caller(state))
+
                 agent_result = run_agent_turn(
                     record,
                     store,
                     session_id,
                     scheduled_reconstructions.append,
-                    caller,
+                    expo_caller if expo_gemini else caller,
                     min_frames=MIN_FINISH_FRAMES,
                     timeout_s=configured_agent_timeout_s,
+                    finish=expo_finish
+                    if expo_ledger is not None
+                    else agent_tools.finish_session,
                 )
                 store.update_agent_message(
                     session_id,
@@ -828,8 +1022,15 @@ def create_app(
         finally:
             # The finish tool has already committed the session state. Even if message
             # persistence fails, launch its scheduled reconstruction outside the agent lock.
+            if expo_gemini:
+                with expo_lock:
+                    expo_pending_turns -= 1
+                    expo_maybe_release()
             for scheduled_session_id in scheduled_reconstructions:
-                run_session(scheduled_session_id)
+                if expo_ledger is not None:
+                    run_expo_session(scheduled_session_id)
+                else:
+                    run_session(scheduled_session_id)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -848,6 +1049,8 @@ def create_app(
     # bearer token (checked at its proxy, never in this app) and the known-order-code check
     # below, neither of which CORS can add to or take away from. No cookies/credentials are
     # used, so allow_credentials stays False, which is what makes a wildcard origin valid here.
+    if expo_token_path is not None and expo_ledger is not None:
+        app.add_middleware(ExpoGateway, ledger=expo_ledger, token_path=expo_token_path)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["*"],
@@ -864,6 +1067,16 @@ def create_app(
         return JSONResponse(
             status_code=status_code, content=detail.model_dump(exclude_none=True)
         )
+
+    def expo_error(status: int, code: ErrorCode) -> JSONResponse:
+        messages = {
+            "order_code_unknown": "The order code is unknown.",
+            "expo_busy": "Another demo session is active. Ask the operator before retrying.",
+            "expo_limit": "The approved demo usage limit has been reached.",
+            "expo_session_inactive": "This demo session is no longer active.",
+            "expo_window_closed": "The approved demo window is closed.",
+        }
+        return error(status, ErrorDetail(code=code, message=messages[code]))
 
     @app.exception_handler(RequestValidationError)
     async def request_validation_error(
@@ -1145,12 +1358,27 @@ def create_app(
         operation_id="createSession",
     )
     def create_session(body: CreateSessionRequest):
+        nonlocal expo_owned_session
         order_code = body.order_code.strip()
         known = (
             order_code in known_order_codes
             if known_order_codes is not None
             else order_store.exists(order_code)
         )
+        if expo_ledger is not None:
+            with expo_lock:
+                expo_maybe_release()
+                session_id = f"sess_{uuid.uuid4().hex[:12]}"
+                refusal = expo_ledger.reserve_session(
+                    session_id, known_order=bool(order_code and known)
+                )
+                if refusal is not None:
+                    return expo_error(400, refusal)
+                # If persistence fails, keep the reservation rather than
+                # allowing a second capture to start on inconsistent state.
+                expo_owned_session = session_id
+                record = store.create(order_code, session_id)
+                return SessionResponse(**record)
         if not order_code or not known:
             return error(
                 400,
@@ -1174,6 +1402,7 @@ def create_app(
         frame: Annotated[UploadFile, File()],
         gyro: Annotated[UploadFile, File()],
     ):
+        nonlocal expo_pending_turns
         record = store.load(session_id)
         if record is None:
             return error(
@@ -1190,6 +1419,65 @@ def create_app(
                     message="The session is already finished.",
                 ),
             )
+        if expo_ledger is not None:
+            # Multipart ingress must additionally cap the whole request before
+            # parsing. Here we bound the application read and disk reservation.
+            frame_bytes = await frame.read(expo_ledger.limits.bytes_per_frame + 1)
+            gyro_bytes = await gyro.read(4097)
+            with expo_lock:
+                if expo_owned_session != session_id:
+                    return expo_error(422, "expo_session_inactive")
+                size = len(frame_bytes) + len(gyro_bytes)
+                if size == 0:
+                    return error(
+                        422,
+                        ErrorDetail(
+                            code="malformed_request", message="Empty frame upload."
+                        ),
+                    )
+                refusal = expo_ledger.reserve_frame(session_id, size)
+                if refusal is not None:
+                    return expo_error(422, refusal)
+                if not frame_bytes or len(gyro_bytes) > 4096:
+                    return error(
+                        422,
+                        ErrorDetail(
+                            code="malformed_request", message="Invalid frame or gyro."
+                        ),
+                    )
+                try:
+                    gyro_value = _parse_gyro(gyro_bytes)
+                except (TypeError, ValueError):
+                    return error(
+                        422,
+                        ErrorDetail(
+                            code="malformed_request", message="Invalid gyro payload."
+                        ),
+                    )
+                frame_index = store.add_frame(session_id, frame_bytes, gyro_value)
+                if expo_gemini:
+                    session_dir = store.session_dir(session_id)
+                    supervisor.submit(session_dir, frame_index)
+                    checked = supervisor.latest_checked(session_dir)
+                    feedback = None
+                    if checked is not None:
+                        feedback = VlmFeedback(
+                            frame_index=checked.frame_index,
+                            **checked.observation.model_dump(),
+                        )
+                    expo_pending_turns += 1
+                    background_tasks.add_task(run_agent_after_upload, session_id)
+                    return UploadFrameResult(
+                        accepted=True, frame_index=frame_index, vlm_feedback=feedback
+                    )
+                # Private admission-only tests can exercise the old no-key
+                # behavior; public expo startup never allows this configuration.
+                store.update_agent_message(
+                    session_id,
+                    fallback_reason=None,
+                    message="Expo manual mode: capture all sides, then tap Finish.",
+                )
+                return UploadFrameResult(accepted=True, frame_index=frame_index)
         frame_bytes = await frame.read()
         if not frame_bytes:
             return error(
@@ -1315,6 +1603,15 @@ def create_app(
         store.update_reconstruction(session_id, reconstruction)
         run_post_reconstruction_measurement(session_id)
 
+    def run_expo_session(session_id: str) -> None:
+        nonlocal expo_completed_session
+        # Only mark terminal after reconstruction, report and measurement
+        # finish. A VLM join timeout alone does not prove a worker has drained.
+        run_session(session_id)
+        with expo_lock:
+            expo_completed_session = session_id
+            expo_maybe_release()
+
     def run_post_reconstruction_measurement(session_id: str) -> None:
         """I-07: once reconstruction completes, run I-05's registration/ambiguity check and
         I-06's deviation computation against the order's CAD (if any) -- both are otherwise
@@ -1432,6 +1729,19 @@ def create_app(
         operation_id="finishSession",
     )
     def finish_session(session_id: str, background_tasks: BackgroundTasks):
+        if expo_ledger is not None:
+            result = expo_finish(
+                store,
+                session_id,
+                lambda sid: background_tasks.add_task(run_expo_session, sid),
+                min_frames=MIN_FINISH_FRAMES,
+            )
+            if not result.ok:
+                return error(
+                    409,
+                    ErrorDetail(code=result.error_code, message=result.error_message),
+                )
+            return SessionResponse(**result.record)
         result = agent_tools.finish_session(
             store,
             session_id,
@@ -1690,6 +2000,11 @@ def create_app(
                     message="The reconstruction artifact is unavailable.",
                 ),
             )
+        if (
+            expo_ledger is not None
+            and path.stat().st_size > expo_ledger.limits.model_bytes
+        ):
+            return expo_error(422, "expo_limit")
         return FileResponse(path, media_type="model/gltf-binary", filename="model.glb")
 
     return app
