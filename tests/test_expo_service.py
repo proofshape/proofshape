@@ -81,9 +81,10 @@ def test_expo_http_limits_and_manual_finish(expo):
         assert retry.status_code == 409
         assert retry.json()["code"] == "session_already_finished"
         assert len(calls) == 1
-        assert client.get(f"/v1/sessions/{sid}/reconstruction").json()[
-            "status"
-        ] == "complete"
+        assert (
+            client.get(f"/v1/sessions/{sid}/reconstruction").json()["status"]
+            == "complete"
+        )
 
 
 def test_expired_capture_can_be_replaced_but_not_reused(expo, monkeypatch):
