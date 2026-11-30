@@ -64,7 +64,7 @@ server {
     location @expo_rate {
         default_type application/json;
         add_header Access-Control-Allow-Origin "*" always;
-        return 429 '{"code":"expo_limit","message":"Demo request rate or connection limit reached."}';
+        return 429 '{"code":"expo_busy","message":"Demo request rate or connection limit reached."}';
     }
     location @expo_private {
         default_type application/json;

@@ -17,6 +17,10 @@ from pathlib import Path
 from typing import Literal
 
 
+class GeminiBudgetRefused(RuntimeError):
+    """A provider call was refused before dispatch by expo admission."""
+
+
 @dataclass(frozen=True)
 class ExpoLimits:
     """Operator-supplied limits; no public-mode defaults."""
@@ -211,7 +215,7 @@ class ExpoLedger:
             count = row["rate_count"] if second == row["rate_second"] else 0
             db.execute("UPDATE window SET requests = requests + 1 WHERE id = 1")
             if count >= self.limits.requests_per_second:
-                return "expo_limit"
+                return "expo_busy"
             db.execute(
                 "UPDATE window SET rate_second = ?, rate_count = ? WHERE id = 1",
                 (second, count + 1),

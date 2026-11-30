@@ -1803,7 +1803,9 @@ describe("mountAppShell", () => {
     expect(savedSessionInTab()).toBeNull();
   });
 
-  it("retries a transient final-turn GET failure and still enters reconstruction automatically", async () => {
+  it.each(["network", "expo_busy", "expo_limit", "expo_window_closed", "expo_access_denied"])(
+    "handles final-turn GET failure (%s) with bounded retry only for transient errors",
+    async (failure) => {
     const mounted = await startSuccessfulSession({
       agentTurnPollIntervalMs: 0,
       agentTurnPollMaxAttempts: 2,
@@ -1842,7 +1844,15 @@ describe("mountAppShell", () => {
           }
           finalTurnPolls += 1;
           if (finalTurnPolls === 1) {
-            return Promise.reject(new TypeError("synthetic transient network failure"));
+            if (failure === "network") {
+              return Promise.reject(new TypeError("synthetic transient network failure"));
+            }
+            return Promise.resolve(
+              new Response(JSON.stringify({ code: failure, message: "Expo refusal" }), {
+                status: failure === "expo_access_denied" ? 401 : 429,
+                headers: { "content-type": "application/json" },
+              }),
+            );
           }
           return Promise.resolve(
             new Response(
@@ -1885,6 +1895,15 @@ describe("mountAppShell", () => {
       await captureAndWaitForStatus(mounted, new RegExp(`frame ${String(index)}`, "i"));
     }
 
+    if (failure !== "network" && failure !== "expo_busy") {
+      await vi.waitFor(() => expect(finalTurnPolls).toBe(1));
+      await new Promise<void>((resolve) => setTimeout(resolve, 20));
+      expect(finalTurnPolls).toBe(1);
+      expect(reconstructionCalls).toBe(0);
+      expect(mounted.trackStopSpy).not.toHaveBeenCalled();
+      return;
+    }
+
     await vi.waitFor(() => {
       if (finalTurnPolls < 2) throw new Error("transient retry not observed");
       if (!mounted.finishStatus.textContent.includes("finished the session")) {
@@ -1898,7 +1917,8 @@ describe("mountAppShell", () => {
     expect(mounted.finishButton.disabled).toBe(true);
     expect(mounted.reconstructionStatus.textContent).toContain("Reconstruction complete");
     expect(savedSessionInTab()).toBeNull();
-  });
+    },
+  );
 
   it.each([true, false])(
     "starts one reconstruction poller when manual and agent Finish race (agent first: %s)",

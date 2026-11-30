@@ -71,7 +71,12 @@ class ExpoGateway:
         # All authorized attempts, including malformed and repeated requests, count.
         rejection = self.ledger.reserve_request()
         if rejection:
-            await refuse(429, rejection, "Demo window or request budget exhausted.")
+            message = (
+                "Demo request rate temporarily exceeded."
+                if rejection == "expo_busy"
+                else "Demo window or request budget exhausted."
+            )
+            await refuse(429, rejection, message)
             return
         if match and not self.ledger.issued_session(match[1]):
             await refuse(

@@ -18,6 +18,8 @@ from typing import Any, Literal
 from httpx import TimeoutException
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from recon.expo_limits import GeminiBudgetRefused
+
 MODEL = "gemini-3.5-flash-lite"
 REQUEST_TIMEOUT_S = 30.0
 JOIN_TIMEOUT_S = 5.0
@@ -357,6 +359,8 @@ class VlmSupervisor:
         try:
             response = self._inspector(frame_path, reference_path)
             result = parse_response(index, response)
+        except GeminiBudgetRefused:
+            result = unchecked(index, "expo_budget_refused")
         except (TimeoutError, TimeoutException):
             result = unchecked(index, "api_timeout")
         except OSError:

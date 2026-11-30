@@ -27,7 +27,7 @@ from pydantic import BaseModel, Field, field_validator
 # the macOS-only OMP_NUM_THREADS=1 guard as an import side effect; Linux is unchanged.
 from recon import runtime_env as _runtime_env  # noqa: F401
 from recon.expo_gateway import ExpoGateway
-from recon.expo_limits import ExpoLedger, ExpoLimits
+from recon.expo_limits import ExpoLedger, ExpoLimits, GeminiBudgetRefused
 from recon.order_store import OrderStore
 from recon.spec_parser import (
     GeminiSpecParser,
@@ -834,7 +834,7 @@ def create_app(
                 session_id, lane, gemini_ceiling, attempt_id=attempt_id
             )
             if refusal is not None:
-                raise RuntimeError(f"Gemini admission refused: {refusal}")
+                raise GeminiBudgetRefused(f"Gemini admission refused: {refusal}")
             expo_pending_calls += 1
         try:
             reply = invoke()
@@ -1676,8 +1676,7 @@ def create_app(
             # residual nor a non-board reconstruction supplies that pair of sources.
             agreement = None
             if (
-                expo_ledger is None
-                and reconstruction.get("reference_tier_used") == "charuco_board"
+                reconstruction.get("reference_tier_used") == "charuco_board"
                 and reconstruction.get("metric") is True
                 and ambiguity.best.free_scale_residual is not None
             ):
@@ -1696,8 +1695,6 @@ def create_app(
                     logger.exception(
                         "Scale agreement failed for session %s", session_id
                     )
-            # Proposed #456 interim expo-only policy: do not serve the unreliable
-            # CAD free-scale diagnostic. Registration and observed verdicts stay intact.
             store.update_scale_agreement(session_id, agreement)
 
             publish_deviation_glb(

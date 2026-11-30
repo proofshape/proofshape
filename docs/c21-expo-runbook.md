@@ -63,7 +63,20 @@ the full reservation. Counts are never refunded. Separate agent and VLM
 allowances prevent guidance from exhausting the VLM allocation. An exhausted
 lane refuses additional provider attempts; deterministic agent fallback remains
 available and unchecked VLM evidence continues to block Pass under D-084.
-This is an emergency fallback, not the planned expo experience.
+This is an emergency fallback, not the planned expo experience. A VLM refusal
+before dispatch records expo_budget_refused, distinct from a provider error.
+Rate or connection throttling returns expo_busy (retryable in the existing
+bounded final-turn poll); exhausted total budgets return expo_limit, and
+expired/revoked access stays terminal.
+
+Tabeen noted that one unsettled agent request can strand the remaining
+session allowance, and two can strand the window; the VLM lane can similarly
+lose concurrency or availability. Do not increase the proposed maximums
+without agreement. Stage A must run a full 30-frame session at normal pace,
+record actual call rate and provider usage, including free-tier 429s, and
+demonstrate normal guidance and checked VLM evidence. If the allowance cannot
+absorb errors, seek explicit approval of revised limits or a demonstrably
+smaller per-call ceiling before public use; do not silently disable Gemini.
 
 The proposed totals are not measured usage. At the published standard paid
 rate of USD 2.50 per million output tokens (using the higher rate for every
@@ -103,7 +116,9 @@ on failure. The D-072 amendment must be agreed before applying these steps.
 For #456 propose suppressing the unreliable CAD free-scale warning **only in
 expo mode**, not changing registration, verdict, threshold or M2 behavior.
 Do not describe absent warnings as evidence of accuracy or substitution.
-Team agreement is required before relying on this interim policy.
+Tabeen agreed in #469; Dalwalyk's agreement is outstanding. The proposal is
+recorded in D-072; the current service retains the diagnostic until both
+agree. No public inspection until resolved and the chosen policy is tested.
 
 ## A — private verification (Pages flags OFF)
 
@@ -174,6 +189,11 @@ Team agreement is required before relying on this interim policy.
    SQLite or release based only on time. Stop the service and verify all
    GPU/background work has drained, revoke the old window, record failure,
    and use a newly authorized window only after the previous one ends.
+   An occupied reservation after restart can therefore end the current demo
+   window early. Revoke ingress, run Stage C, record the stranded budget and
+   switch to the M2/recording; never clear the ledger or create a fresh full
+   allowance. A replacement using only remaining budget would require a
+   separately agreed, tested recovery protocol and is not implemented.
    Never bypass the guard by running normal mode publicly.
 7. Record exact tested settings, IDs, timings, responses and evidence.
    If any requirement fails, do not publish; use M2/recording.

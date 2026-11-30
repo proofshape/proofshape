@@ -74,7 +74,7 @@ def test_request_budget_and_issued_scope_survive_restart(tmp_path, monkeypatch):
     path = tmp_path / "window.sqlite"
     ledger = ExpoLedger.initialize(path, limits)
     assert ledger.reserve_request() is None
-    assert ledger.reserve_request() == "expo_limit"
+    assert ledger.reserve_request() == "expo_busy"
     assert ledger.reserve_session("one", known_order=True) is None
     assert ledger.release_drained("one")
     ledger = ExpoLedger(path, limits)
