@@ -852,9 +852,9 @@ def create_app(
                 and output >= 0
                 and (thoughts is None or (type(thoughts) is int and thoughts >= 0))
                 and total >= prompt + output + (thoughts or 0)
+                and not expo_ledger.settle_gemini(attempt_id, total)
             ):
-                if not expo_ledger.settle_gemini(attempt_id, total):
-                    raise RuntimeError("Invalid Gemini usage settlement")
+                raise RuntimeError("Invalid Gemini usage settlement")
             return reply
         finally:
             with expo_lock:

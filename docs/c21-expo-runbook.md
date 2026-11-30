@@ -5,12 +5,11 @@ implementation handoff for #469, #338 and #470 under D-072 and #467. The M2
 defense, I4 and backup recording stay unchanged. No additional paid resource
 is authorized.
 
-**Nov 29 revision in progress:** owner has withdrawn zero-paid Gemini as the
-intended expo mode. The zero-paid settings and acceptance below are historical
-proposal/test evidence only, not an authorized deployment recipe. A bounded
-Gemini-enabled implementation, new numeric budgets and both approvals are
-required before Stage A. The ledger now reserves agent and VLM calls/tokens
-separately; provider integration and ceiling verification are not yet complete.
+**Nov 29 revision:** Gemini-enabled guidance and VLM supervision are required
+for the intended expo mode. The prior zero-paid proposal is withdrawn.
+Public startup rejects a missing provider key or missing/insufficient budgets.
+The bounded implementation, proposed numerical limits and real provider
+verification require both teammates' approval before Stage A.
 
 ## Proposed scope and limits (both teammates and owner must agree)
 
@@ -34,7 +33,9 @@ four-hour automatic-stop cap:
 | Max concurrent application requests | 4 |
 | Max body read | 15 s; frame limit + 16 KiB multipart overhead; session JSON 4 KiB |
 | Model file size | 20 MiB; no range requests; request budget also caps downloads |
-| Paid Gemini | 0 requests; manual Finish and deterministic capture guidance only; unchecked VLM blocks Pass (D-084) |
+| Gemini agent | 120 calls/session, 480/window; 2,000,000 reserved/settled tokens/session, 3,000,000/window |
+| Gemini VLM | 8 calls/session, 32/window; 3,000,000 reserved/settled tokens/session, 4,000,000/window |
+| Gemini request reservation | 1,114,112 tokens before each call; settle once on credible provider usage; no call refund; no SDK retries |
 | Disk | proposed hard 20 GiB dedicated data filesystem, separate bounded 1 GiB temporary storage; verify capacity and real enforcement |
 | TLS proxy | 10 requests/s global, burst 10, 8 concurrent connections, 3 MiB + 16 KiB body cap |
 
@@ -43,18 +44,41 @@ must prove ordinary 20–30 frame capture fits; record actual cost/credit balanc
 image digest, request and disk usage. If not, obtain agreement before changing
 limits, or use the M2 fallback. Do not silently reset or extend a window.
 
-## Zero-paid-provider inspection limitation (team agreement required)
+## Gemini-enabled guidance and inspection (team agreement required)
 
-Both the paid capture agent and VLM supervision are disabled for the proposed
-expo window. Under D-084 the VLM supervisor still writes unchecked sampled-frame
-evidence (missing_api_key); a geometrically eligible Pass therefore becomes
-Rescan, with named vlm_unchecked_frame_<index>_missing_api_key reason codes.
-A geometric Fail still stands and intake Unverifiable remains unchanged. The
-existing VLM veto, observed-only rule, and M2 provider-enabled workflow are
-unchanged. Do not advertise this expo path as demonstrating a clean-part Pass.
-For a Pass demonstration, use the separately verified provider-enabled M2
-path or recording. Team must explicitly accept this limitation for Stage B
-and expo; otherwise do not authorize the zero-paid mode.
+Keep both the existing Gemini agent and sampled-frame VLM live, with the same
+automatic coverage gate and one shared ledger-protected Finish transition.
+The Gemini key remains server-side. Buyer spec provisioning stays private and
+must not run a parallel unmetered service during a public window. The normal
+M2 path is unchanged. The report narrative remains the existing deterministic
+template.
+
+Each provider attempt reserves the model's published input + output ceilings
+(1,048,576 + 65,536 = 1,114,112 tokens, including thinking) for
+gemini-3.5-flash-lite. See
+https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite .
+Only a successful response with credible usage metadata settles the unused
+portion, exactly once; missing metadata, transport failure or timeout retains
+the full reservation. Counts are never refunded. Separate agent and VLM
+allowances prevent guidance from exhausting the VLM allocation. An exhausted
+lane refuses additional provider attempts; deterministic agent fallback remains
+available and unchecked VLM evidence continues to block Pass under D-084.
+This is an emergency fallback, not the planned expo experience.
+
+The proposed totals are not measured usage. At the published standard paid
+rate of USD 2.50 per million output tokens (using the higher rate for every
+reserved/settled token as a conservative envelope), the 7 million combined
+window ceiling corresponds to USD 17.50 before taxes and any other activity;
+actual billing, free-tier limits, privacy terms and available credit must be
+verified against the owner's Gemini account before activation. See
+https://ai.google.dev/gemini-api/docs/pricing/ .
+No tools, grounding, caching or additional provider routes are authorized.
+Verify the exact live model, request metadata and token ceilings in private
+Stage A, including whether normal capture fits comfortably in the proposed
+budgets. Failed checks do not authorize a manual-only expo substitute.
+A geometrically eligible clean CAD case may Pass only after the required
+sampled VLM checks have passed; a geometric Fail and intake Unverifiable
+remain unchanged. Never weaken D-084 to make a demonstration Pass.
 
 ## Proposed Android and remote acceptance amendment
 
@@ -64,13 +88,14 @@ networks, with up to two further staff verification sessions **within the same
 aggregate limits**, sequential only. The operator remains present. No anonymous
 visitors or general expo use in Stage B. Record device/browser/OS, deployment ID,
 order/session identifiers, steps, actual duration, PASS/FAIL, guidance/permissions,
-rotation, GLB download and inspection/report navigation. Record the agreed manual
-fallback explicitly. C-23's device result may be used once its claim is merged.
-**Acceptance:** demonstrate capture, reconstruction and GLB, and for a clean
-CAD case verify the report is Rescan with unchecked-frame reason codes (D-084),
-not Pass. Record the outcome and make the limitation visible to testers.
-Retry a manual Finish after a deliberately lost first response: the phone must
-resume reconstruction polling on session_already_finished without a second job.
+rotation, GLB download and inspection/report navigation. C-23's claim is merged.
+**Acceptance:** demonstrate live Gemini guidance, checked sampled VLM evidence,
+automatic Finish when coverage is complete, reconstruction and GLB. Record
+the clean-CAD verdict and reasons honestly; show budget exhaustion/provider
+failure separately in private Stage A and verify D-084 still blocks a Pass on
+unchecked evidence. Retry a manual Finish after a deliberately lost first
+response: the phone must resume reconstruction polling on
+session_already_finished without a second job.
 If a behavior fix is needed, land it before Dec 2, re-run the relevant checks
 and reauthorize; no behavior changes Dec 3–4. Stage C remains mandatory even
 on failure. The D-072 amendment must be agreed before applying these steps.
@@ -97,7 +122,14 @@ Team agreement is required before relying on this interim policy.
    capture_ttl_s=900, attempts=12, sessions=4, frames_per_session=30,
    bytes_per_frame=3145728, bytes_per_session=62914560,
    bytes_per_window=251658240, requests_per_window=2000,
-   requests_per_second=10, model_bytes=20971520.
+   requests_per_second=10, model_bytes=20971520,
+   gemini_agent_calls_per_session=120, gemini_agent_calls_per_window=480,
+   gemini_agent_tokens_per_session=2000000, gemini_agent_tokens_per_window=3000000,
+   gemini_vlm_calls_per_session=8, gemini_vlm_calls_per_window=32,
+   gemini_vlm_tokens_per_session=3000000, gemini_vlm_tokens_per_window=4000000.
+   Set GEMINI_API_KEY privately on the service; never expose it to Pages or
+   put it in git, screenshots or logs. Public expo rejects missing key or
+   insufficient provider budgets.
    Provision with the same image's Python, using
    ExpoLedger.initialize(Path(ledger_path), ExpoLimits(**json.loads(...))).
    Use an existing persistent protected directory; file must not already
@@ -131,8 +163,11 @@ Team agreement is required before relying on this interim policy.
 6. Test missing/bad/revoked/expired token, private routes, old sessions,
    concurrent creation/Finish, malformed/oversized/slow bodies, frame and
    aggregate quotas, request rate and total, model size and range rejection,
-   paid provider disabled, D-084 clean-CAD Rescan with unchecked-frame reasons,
+   real Gemini agent guidance, checked VLM results, usage settlement and
+   separate lane exhaustion, provider timeout retaining reservations,
+   D-084 Rescan for unchecked evidence, automatic and manual Finish races,
    lost Finish response recovery, restart persistence and normal reconstruction.
+   Do not release the active slot while an agent or VLM call is still running.
    For destructive/exhaustion tests use a separate private test ledger and
    separately approved window; never reset the production window.
    If interrupted with an occupied reservation, fail closed: do not edit
