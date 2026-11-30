@@ -1675,8 +1675,11 @@ def create_app(
             # reconstruction actually used the nominal ChArUco pitch. Neither a missing
             # residual nor a non-board reconstruction supplies that pair of sources.
             agreement = None
+            # D-072/#456: both reviewers agreed to omit this unreliable optional
+            # diagnostic in expo mode only. Registration and observed verdicts remain.
             if (
-                reconstruction.get("reference_tier_used") == "charuco_board"
+                expo_ledger is None
+                and reconstruction.get("reference_tier_used") == "charuco_board"
                 and reconstruction.get("metric") is True
                 and ambiguity.best.free_scale_residual is not None
             ):

@@ -203,7 +203,7 @@ def test_expo_zero_paid_provider_keeps_unchecked_vlm_rescan(tmp_path, monkeypatc
     monkeypatch.setenv("GEMINI_API_KEY", "must-not-be-used")
     limits = ExpoLimits(900, 1200, 100, 10, 3, 3, 100, 300, 600)
     ledger = ExpoLedger.initialize(tmp_path / "window.sqlite", limits)
-    # Until the #456 policy is agreed, expo must retain the D-007 diagnostic.
+    # The agreed #456 expo-only omission must not weaken D-084's VLM veto.
     real_ambiguity = registration.check_ambiguity
 
     def ambiguity_with_residual(*args, **kwargs):
@@ -226,7 +226,9 @@ def test_expo_zero_paid_provider_keeps_unchecked_vlm_rescan(tmp_path, monkeypatc
         response = client.get(f"/v1/sessions/{session_id}/verdict")
         reconstruction = client.get(f"/v1/sessions/{session_id}/reconstruction")
         assert reconstruction.status_code == 200
-        assert reconstruction.json()["scale_agreement"]["flagged"] is True
+        assert "scale_agreement" not in reconstruction.json()
+        record = app.state.store.load(session_id)
+        assert "scale_agreement" not in record["reconstruction"]
 
     assert response.status_code == 200
     body = response.json()
