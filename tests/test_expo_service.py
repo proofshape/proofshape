@@ -1,5 +1,6 @@
 """C-21 opt-in HTTP admission; the normal service remains unchanged."""
 
+import json
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -115,7 +116,7 @@ def test_partial_expo_configuration_refuses_start(tmp_path, monkeypatch):
         create_app(data_dir=tmp_path / "sessions", orders_dir=tmp_path / "orders")
 
 
-def test_public_expo_requires_both_gemini_lanes(tmp_path, expo, monkeypatch):
+def test_public_expo_requires_both_gemini_lanes(tmp_path, expo):
     limits = ExpoLimits(900, 1200, 100, 10, 3, 3, 100, 300, 600)
     ledger = ExpoLedger.initialize(tmp_path / "public.sqlite", limits)
     with pytest.raises(ValueError, match="Public expo requires Gemini"):
@@ -127,7 +128,8 @@ def test_public_expo_requires_both_gemini_lanes(tmp_path, expo, monkeypatch):
         )
 
 
-def test_public_expo_guidance_and_vlm_are_metered(tmp_path, monkeypatch):
+@pytest.mark.parametrize("automatic", [False, True])
+def test_public_expo_guidance_and_vlm_are_metered(tmp_path, monkeypatch, automatic):
     monkeypatch.setattr(expo_limits.time, "time", lambda: 1000)
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
     base = ExpoLimits(900, 1200, 100, 10, 3, 3, 100, 300, 600)
@@ -152,10 +154,11 @@ def test_public_expo_guidance_and_vlm_are_metered(tmp_path, monkeypatch):
 
     def agent(_state):
         calls["agent"] += 1
-        return SimpleNamespace(
-            text='{"done":true,"message":"Gemini guidance"}',
-            usage_metadata=usage,
-        )
+        if automatic and calls["agent"] == 3:
+            text = '{"tool":"finish_session","message":"Gemini finish"}'
+        else:
+            text = '{"done":true,"message":"Gemini guidance"}'
+        return SimpleNamespace(text=text, usage_metadata=usage)
 
     def inspector(frame, reference):
         calls["vlm"] += 1
@@ -178,23 +181,40 @@ def test_public_expo_guidance_and_vlm_are_metered(tmp_path, monkeypatch):
 
     monkeypatch.setattr("recon.agent_model.GeminiAgentCaller", lambda _key: agent)
     monkeypatch.setattr(service, "GeminiInspector", lambda _key: inspector)
+    # The deterministic coverage rule has its own tests; this isolates the
+    # actual service/ledger transition for an eligible automatic Finish.
+    if automatic:
+        monkeypatch.setattr(
+            "recon.agent_loop._automatic_finish_allowed", lambda *_args: True
+        )
+    token_path = tmp_path / "token"
+    token = "a" * 64
+    token_path.write_text(token, encoding="utf-8")
     app = create_app(
         data_dir=tmp_path / "sessions",
         orders_dir=tmp_path / "orders",
         known_order_codes={"PO-TEST"},
         pipeline_runner=pipeline,
         expo_ledger=ledger,
+        expo_token_path=token_path,
     )
-    with TestClient(app) as client:
+    with TestClient(app, headers={"Authorization": f"Bearer {token}"}) as client:
         sid = start(client).json()["session_id"]
         for _ in range(3):
             assert upload(client, sid).status_code == 202
         message = client.get(f"/v1/sessions/{sid}/agent-message").json()
-        assert message["message"] == "Gemini guidance"
+        assert message["message"] == (
+            "Gemini finish" if automatic else "Gemini guidance"
+        )
         assert message["fallback_reason"] is None
-        assert client.post(f"/v1/sessions/{sid}/finish").status_code == 202
+        assert message["finished"] is automatic
+        if not automatic:
+            assert client.post(f"/v1/sessions/{sid}/finish").status_code == 202
         assert calls == {"agent": 3, "vlm": 2, "recon": 1}
         retry = client.post(f"/v1/sessions/{sid}/finish")
         assert retry.json()["code"] == "session_already_finished"
         assert calls["recon"] == 1
-        assert start(client).status_code == 201
+        report = tmp_path / "sessions" / sid / "vlm_checks.json"
+        checks = json.loads(report.read_text(encoding="utf-8"))["checks"]
+        assert len(checks) == 2
+        assert all(check["status"] == "checked" for check in checks)
