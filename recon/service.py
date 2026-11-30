@@ -1571,10 +1571,26 @@ def create_app(
     def finish_session(session_id: str, background_tasks: BackgroundTasks):
         if expo_ledger is not None:
             with expo_lock:
-                if expo_owned_session != session_id:
-                    return expo_error(409, "expo_session_inactive")
+                # A lost Finish response must be recoverable even after the slot
+                # drains or another session starts. Never schedule another job.
                 record = store.load(session_id)
-                if record is None or record["status"] != "capturing":
+                if (
+                    expo_ledger.issued_session(session_id)
+                    and record is not None
+                    and record["status"] == "finished"
+                ):
+                    return error(
+                        409,
+                        ErrorDetail(
+                            code="session_already_finished",
+                            message="The session is already finished.",
+                        ),
+                    )
+                if (
+                    expo_owned_session != session_id
+                    or record is None
+                    or record["status"] != "capturing"
+                ):
                     return expo_error(409, "expo_session_inactive")
                 if int(record["frame_count"]) < MIN_FINISH_FRAMES:
                     return error(
