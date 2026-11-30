@@ -2114,6 +2114,70 @@ describe("mountAppShell", () => {
     expect(savedSessionInTab()?.phase).toBe("finished");
   });
 
+  it("recovers an expo manual Finish whose successful response was lost", async () => {
+    const mounted = await startSuccessfulSession();
+    const sid = mounted.state.sessionId as string;
+    await uploadAcceptedFrame(sid);
+    await uploadAcceptedFrame(sid);
+    await uploadAcceptedFrame(sid);
+
+    const realFetch = globalThis.fetch.bind(globalThis);
+    let finishCalls = 0;
+    let polls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("/finish")) {
+          finishCalls += 1;
+          if (finishCalls === 1) {
+            // The service committed Finish, but the response never reached the phone.
+            return Promise.reject(new TypeError("Network connection lost"));
+          }
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                code: "session_already_finished",
+                message: "The session is already finished.",
+              }),
+              { status: 409, headers: { "content-type": "application/json" } },
+            ),
+          );
+        }
+        if (url.includes("/reconstruction")) {
+          polls += 1;
+          return Promise.resolve(
+            new Response(JSON.stringify({ status: "pending" }), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            }),
+          );
+        }
+        return realFetch(input, init);
+      }),
+    );
+
+    mounted.finishButton.click();
+    await vi.waitFor(() => {
+      expect(mounted.finishStatus.textContent).toContain("Could not finish session");
+      expect(mounted.finishButton.disabled).toBe(false);
+    });
+    expect(finishCalls).toBe(1);
+    expect(polls).toBe(0);
+
+    mounted.finishButton.click();
+    await vi.waitFor(() => {
+      expect(mounted.finishStatus.textContent).toContain("already finished");
+      expect(polls).toBeGreaterThan(0);
+    });
+    expect(finishCalls).toBe(2);
+    expect(mounted.trackStopSpy).toHaveBeenCalled();
+    expect(mounted.captureButton.disabled).toBe(true);
+    expect(mounted.finishButton.disabled).toBe(true);
+    expect(savedSessionInTab()?.phase).toBe("finished");
+  });
+
   it("keeps the assistant panel hidden when today's real-style service has no agent route", async () => {
     const mounted = await startSuccessfulSession();
     stubCanvasContext();
