@@ -163,9 +163,14 @@ def test_public_expo_guidance_and_vlm_are_metered(tmp_path, monkeypatch, automat
     def inspector(frame, reference):
         calls["vlm"] += 1
         return SimpleNamespace(
-            text=(
-                '{"same_part":true,"hands_occluding":false,"screen_photo":false,'
-                '"lighting_adequate":true,"hint":"Gemini VLM"}'
+            text=json.dumps(
+                {
+                    "same_part": None if reference is None else True,
+                    "hands_occluding": False,
+                    "screen_photo": False,
+                    "lighting_adequate": True,
+                    "hint": "Gemini VLM",
+                }
             ),
             usage_metadata=usage,
             candidates=[SimpleNamespace(finish_reason="STOP")],
@@ -217,4 +222,4 @@ def test_public_expo_guidance_and_vlm_are_metered(tmp_path, monkeypatch, automat
         report = tmp_path / "sessions" / sid / "vlm_checks.json"
         checks = json.loads(report.read_text(encoding="utf-8"))["checks"]
         assert len(checks) == 2
-        assert all(check["status"] == "checked" for check in checks)
+        assert all(check["status"] == "checked" for check in checks), checks
