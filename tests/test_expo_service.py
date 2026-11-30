@@ -173,6 +173,7 @@ def test_public_expo_guidance_and_vlm_are_metered(tmp_path, monkeypatch, automat
                 }
             ),
             usage_metadata=usage,
+            model_version="gemini-3.5-flash-lite-test",
             candidates=[SimpleNamespace(finish_reason="STOP")],
             prompt_feedback=None,
         )
@@ -223,3 +224,6 @@ def test_public_expo_guidance_and_vlm_are_metered(tmp_path, monkeypatch, automat
         checks = json.loads(report.read_text(encoding="utf-8"))["checks"]
         assert len(checks) == 2
         assert all(check["status"] == "checked" for check in checks), checks
+        assert all(
+            check["model_version"] == "gemini-3.5-flash-lite-test" for check in checks
+        )
