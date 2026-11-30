@@ -809,7 +809,9 @@ def create_app(
         # to the old manual-only demo. Zero budgets remain useful in private
         # admission tests with no public gateway.
         if expo_token_path is not None and not expo_gemini:
-            raise ValueError("Public expo requires Gemini key and both provider budgets")
+            raise ValueError(
+                "Public expo requires Gemini key and both provider budgets"
+            )
         if not expo_gemini:
             gemini_key = ""
 
@@ -1005,7 +1007,9 @@ def create_app(
                     expo_caller if expo_gemini else caller,
                     min_frames=MIN_FINISH_FRAMES,
                     timeout_s=configured_agent_timeout_s,
-                    finish=expo_finish if expo_ledger is not None else agent_tools.finish_session,
+                    finish=expo_finish
+                    if expo_ledger is not None
+                    else agent_tools.finish_session,
                 )
                 store.update_agent_message(
                     session_id,
@@ -1737,7 +1741,8 @@ def create_app(
             )
             if not result.ok:
                 return error(
-                    409, ErrorDetail(code=result.error_code, message=result.error_message)
+                    409,
+                    ErrorDetail(code=result.error_code, message=result.error_message),
                 )
             return SessionResponse(**result.record)
         result = agent_tools.finish_session(
