@@ -1896,8 +1896,12 @@ describe("mountAppShell", () => {
       }
 
       if (failure !== "network" && failure !== "expo_busy") {
-        await vi.waitFor(() => expect(finalTurnPolls).toBe(1));
-        await new Promise<void>((resolve) => setTimeout(resolve, 20));
+        await vi.waitFor(() => {
+          expect(finalTurnPolls).toBe(1);
+        });
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, 20);
+        });
         expect(finalTurnPolls).toBe(1);
         expect(reconstructionCalls).toBe(0);
         expect(mounted.trackStopSpy).not.toHaveBeenCalled();
