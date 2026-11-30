@@ -565,8 +565,7 @@ describe("mountAppShell", () => {
         expect(mounted.retryReconstructionButton.hidden).toBe(true);
         expect(savedSessionInTab()).toBeNull();
       } else {
-        const expected =
-          failure === "always_busy" ? "timed out after 3 attempts" : "Expo refusal";
+        const expected = failure === "always_busy" ? "timed out after 3 attempts" : "Expo refusal";
         await vi.waitFor(() => {
           expect(mounted.reconstructionStatus.textContent).toContain(expected);
           expect(mounted.retryReconstructionButton.hidden).toBe(false);
