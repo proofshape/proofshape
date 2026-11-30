@@ -121,6 +121,17 @@ class ExpoLedger:
                 """
             )
             db.execute(
+                """
+                CREATE TABLE gemini_attempts (
+                    id TEXT PRIMARY KEY,
+                    session_id TEXT NOT NULL,
+                    lane TEXT NOT NULL,
+                    ceiling INTEGER NOT NULL,
+                    settled INTEGER NOT NULL DEFAULT 0
+                )
+                """
+            )
+            db.execute(
                 "INSERT INTO window (id, config) VALUES (1, ?)",
                 (json.dumps(asdict(limits), sort_keys=True),),
             )
@@ -208,7 +219,12 @@ class ExpoLedger:
             return None
 
     def reserve_gemini(
-        self, session_id: str, lane: Literal["agent", "vlm"], token_ceiling: int
+        self,
+        session_id: str,
+        lane: Literal["agent", "vlm"],
+        token_ceiling: int,
+        *,
+        attempt_id: str | None = None,
     ) -> str | None:
         """Charge a conservative input+output ceiling before one provider attempt.
 
@@ -265,7 +281,45 @@ class ExpoLedger:
                 """,
                 (session_id, lane, token_ceiling),
             )
+            if attempt_id is not None:
+                db.execute(
+                    """
+                    INSERT INTO gemini_attempts (id, session_id, lane, ceiling)
+                    VALUES (?, ?, ?, ?)
+                    """,
+                    (attempt_id, session_id, lane, token_ceiling),
+                )
             return None
+
+    def settle_gemini(self, attempt_id: str, actual_tokens: int) -> bool:
+        """Release unused reservation only once, from successful provider metadata."""
+        if type(actual_tokens) is not int or actual_tokens <= 0:
+            return False
+        with self._transaction() as (db, _):
+            attempt = db.execute(
+                "SELECT * FROM gemini_attempts WHERE id = ?", (attempt_id,)
+            ).fetchone()
+            if (
+                attempt is None
+                or attempt["settled"]
+                or actual_tokens > attempt["ceiling"]
+            ):
+                return False
+            db.execute(
+                """
+                UPDATE gemini_reservations SET tokens = tokens - ?
+                WHERE session_id = ? AND lane = ?
+                """,
+                (
+                    attempt["ceiling"] - actual_tokens,
+                    attempt["session_id"],
+                    attempt["lane"],
+                ),
+            )
+            db.execute(
+                "UPDATE gemini_attempts SET settled = 1 WHERE id = ?", (attempt_id,)
+            )
+            return True
 
     def reserve_frame(self, session_id: str, size: int) -> str | None:
         """Reserve before persisting a frame; failed/retried work is not refunded."""

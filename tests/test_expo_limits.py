@@ -168,3 +168,26 @@ def test_gemini_budget_atomic_and_disabled_by_default(tmp_path, limits):
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(reserve, range(2)))
     assert set(results) == {None, "expo_limit"}
+
+
+def test_gemini_settlement_is_once_only_and_never_refunds_calls(tmp_path, limits):
+    limits = replace(
+        limits,
+        gemini_agent_calls_per_session=2,
+        gemini_agent_calls_per_window=2,
+        gemini_agent_tokens_per_session=100,
+        gemini_agent_tokens_per_window=100,
+    )
+    path = tmp_path / "window.sqlite"
+    ledger = ExpoLedger.initialize(path, limits)
+    assert ledger.reserve_session("one", known_order=True) is None
+    assert ledger.reserve_gemini("one", "agent", 100, attempt_id="a") is None
+    assert not ledger.settle_gemini("a", 101)
+    assert not ledger.settle_gemini("a", 0)
+    assert ledger.reserve_gemini("one", "agent", 1) == "expo_limit"
+    ledger = ExpoLedger(path, limits)
+    assert ledger.settle_gemini("a", 10)
+    assert not ledger.settle_gemini("a", 1)
+    assert ledger.reserve_gemini("one", "agent", 90, attempt_id="b") is None
+    assert ledger.settle_gemini("b", 1)
+    assert ledger.reserve_gemini("one", "agent", 1) == "expo_limit"

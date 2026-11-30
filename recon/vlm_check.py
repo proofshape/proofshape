@@ -419,6 +419,12 @@ class VlmSupervisor:
             atomic_json(session_dir / "vlm_checks.json", report)
         return report
 
+    def has_pending(self, session_dir: Path) -> bool:
+        """A timed-out join does not mean the worker has actually drained."""
+        session_dir = Path(session_dir).resolve()
+        with self._lock:
+            return any(path.is_relative_to(session_dir) for path in self._pending)
+
     def close(self) -> None:
         with self._lock:
             self._closed = True
