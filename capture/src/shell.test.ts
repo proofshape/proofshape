@@ -519,6 +519,67 @@ describe("mountAppShell", () => {
     expect(mounted.reconstructionStatus.textContent).toContain("Observed fraction: 0.910");
   });
 
+  it.each(["expo_busy", "always_busy", "expo_limit", "expo_window_closed", "expo_access_denied"])(
+    "handles reconstruction polling refusal after Finish (%s)",
+    async (failure) => {
+      const mounted = await startSuccessfulSession();
+      if (mounted.state.sessionId === null) throw new Error("session id missing");
+      await uploadAcceptedFrame(mounted.state.sessionId);
+      stub.setReconstructionPendingPolls(1);
+
+      const realFetch = globalThis.fetch.bind(globalThis);
+      let polls = 0;
+      let finishes = 0;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+          const url =
+            typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+          if (url.endsWith("/finish")) {
+            finishes += 1;
+          }
+          if (url.endsWith("/reconstruction")) {
+            polls += 1;
+            if (polls === 1 || failure === "always_busy") {
+              const code = failure === "always_busy" ? "expo_busy" : failure;
+              return Promise.resolve(
+                new Response(JSON.stringify({ code, message: "Expo refusal" }), {
+                  status: code === "expo_access_denied" ? 401 : 429,
+                  headers: { "content-type": "application/json" },
+                }),
+              );
+            }
+          }
+          return realFetch(input, init);
+        }),
+      );
+
+      mounted.finishButton.click();
+      const reportLink = document.getElementById("shell-report-link") as HTMLAnchorElement;
+      if (failure === "expo_busy") {
+        await vi.waitFor(() => {
+          expect(mounted.reconstructionStatus.textContent).toContain("Reconstruction complete");
+          expect(reportLink.hidden).toBe(false);
+        });
+        expect(polls).toBe(3);
+        expect(mounted.retryReconstructionButton.hidden).toBe(true);
+        expect(savedSessionInTab()).toBeNull();
+      } else {
+        const expected =
+          failure === "always_busy" ? "timed out after 3 attempts" : "Expo refusal";
+        await vi.waitFor(() => {
+          expect(mounted.reconstructionStatus.textContent).toContain(expected);
+          expect(mounted.retryReconstructionButton.hidden).toBe(false);
+        });
+        expect(polls).toBe(failure === "always_busy" ? 3 : 1);
+        expect(reportLink.hidden).toBe(true);
+        expect(savedSessionInTab()?.phase).toBe("finished");
+      }
+      expect(finishes).toBe(1);
+      expect(mounted.finishButton.disabled).toBe(true);
+    },
+  );
+
   it("hides the previous session report link immediately when a new Start begins", async () => {
     const mounted = await startSuccessfulSession();
     if (mounted.state.sessionId === null) throw new Error("session id missing");

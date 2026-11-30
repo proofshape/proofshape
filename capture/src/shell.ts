@@ -1198,6 +1198,15 @@ async function pollReconstruction(
     }
 
     if (!result.ok) {
+      // Temporary ingress contention consumes one ordinary polling attempt,
+      // just like pending. Permanent authorization/budget refusals stay errors.
+      if (result.status === 429 && result.error.code === "expo_busy") {
+        setStatus(target, "Reconstruction service busy — retrying…", "info");
+        if (attempt < maxAttempts) {
+          await delay(intervalMs);
+        }
+        continue;
+      }
       setStatus(target, `Could not fetch reconstruction — ${result.error.message}`, "error");
       return "error";
     }
