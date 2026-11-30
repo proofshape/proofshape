@@ -1,6 +1,8 @@
 """C-21 opt-in HTTP admission; the normal service remains unchanged."""
 
 import json
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -8,9 +10,10 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
-from recon import expo_limits, service
+from recon import agent_loop, expo_limits, service
 from recon.expo_limits import ExpoLedger, ExpoLimits
 from recon.service import create_app
+from recon.vlm_check import VlmSupervisor
 
 
 @pytest.fixture
@@ -135,6 +138,7 @@ def test_public_expo_guidance_and_vlm_are_metered(tmp_path, monkeypatch, automat
     base = ExpoLimits(900, 1200, 100, 10, 3, 3, 100, 300, 600)
     limits = replace(
         base,
+        model_bytes=10,
         gemini_agent_calls_per_session=8,
         gemini_agent_calls_per_window=16,
         gemini_agent_tokens_per_session=2_000_000,
@@ -227,3 +231,147 @@ def test_public_expo_guidance_and_vlm_are_metered(tmp_path, monkeypatch, automat
         assert all(
             check["model_version"] == "gemini-3.5-flash-lite-test" for check in checks
         )
+        model_url = f"/v1/sessions/{sid}/model.glb"
+        assert client.get(model_url).content == b"test model"
+        partial = client.get(model_url, headers={"Range": "bytes=0-1"})
+        assert partial.status_code == 403
+        assert partial.json()["code"] == "expo_access_denied"
+        record = app.state.store.load(sid)
+        Path(record["reconstruction"]["glb_path"]).write_bytes(b"x" * 11)
+        oversized = client.get(model_url)
+        assert oversized.status_code == 422
+        assert oversized.json()["code"] == "expo_limit"
+
+
+@pytest.mark.parametrize("outstanding", ["turn", "call", "vlm"])
+def test_expired_capture_stays_busy_until_each_worker_drains(
+    tmp_path, monkeypatch, outstanding
+):
+    monkeypatch.setattr(expo_limits.time, "time", lambda: 1000)
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    limits = ExpoLimits(
+        900,
+        1200,
+        100,
+        10,
+        3,
+        3,
+        100,
+        300,
+        600,
+        gemini_agent_calls_per_session=8,
+        gemini_agent_calls_per_window=16,
+        gemini_agent_tokens_per_session=3_000_000,
+        gemini_agent_tokens_per_window=4_000_000,
+        gemini_vlm_calls_per_session=3,
+        gemini_vlm_calls_per_window=6,
+        gemini_vlm_tokens_per_session=3_000_000,
+        gemini_vlm_tokens_per_window=4_000_000,
+    )
+    ledger = ExpoLedger.initialize(tmp_path / "window.sqlite", limits)
+    entered = threading.Event()
+    release = threading.Event()
+    provider_done = threading.Event()
+    vlm_done = threading.Event()
+    usage = SimpleNamespace(
+        prompt_token_count=20,
+        candidates_token_count=10,
+        total_token_count=30,
+    )
+
+    def hold():
+        entered.set()
+        assert release.wait(5)
+
+    def agent(_state):
+        if outstanding == "call":
+            hold()
+        provider_done.set()
+        return SimpleNamespace(
+            text='{"done":true,"message":"Gemini guidance"}',
+            usage_metadata=usage,
+        )
+
+    def inspector(_frame, reference):
+        return SimpleNamespace(
+            text=json.dumps(
+                {
+                    "same_part": None if reference is None else True,
+                    "hands_occluding": False,
+                    "screen_photo": False,
+                    "lighting_adequate": True,
+                    "hint": "Gemini VLM",
+                }
+            ),
+            usage_metadata=usage,
+            model_version="gemini-3.5-flash-lite-test",
+            candidates=[SimpleNamespace(finish_reason="STOP")],
+            prompt_feedback=None,
+        )
+
+    original_turn = agent_loop.run_agent_turn
+    original_publish = VlmSupervisor._publish
+    original_done = VlmSupervisor._done
+
+    def turn(*args, **kwargs):
+        if outstanding == "turn":
+            hold()
+        return original_turn(*args, **kwargs)
+
+    def publish(self, path, result):
+        # The provider already returned and its reservation settled, but the
+        # VLM worker is still publishing. Only has_pending covers this gap.
+        if outstanding == "vlm" and result.status == "checked":
+            hold()
+        return original_publish(self, path, result)
+
+    def done(self, path, index, future):
+        original_done(self, path, index, future)
+        vlm_done.set()
+
+    monkeypatch.setattr(agent_loop, "run_agent_turn", turn)
+    monkeypatch.setattr(VlmSupervisor, "_publish", publish)
+    monkeypatch.setattr(VlmSupervisor, "_done", done)
+    monkeypatch.setattr("recon.agent_model.GeminiAgentCaller", lambda _key: agent)
+    monkeypatch.setattr(service, "GeminiInspector", lambda _key: inspector)
+    app = create_app(
+        data_dir=tmp_path / "sessions",
+        orders_dir=tmp_path / "orders",
+        known_order_codes={"PO-TEST"},
+        expo_ledger=ledger,
+        agent_timeout_s=0.1 if outstanding == "call" else 2,
+    )
+    with TestClient(app) as client, ThreadPoolExecutor(max_workers=1) as pool:
+        sid = start(client).json()["session_id"]
+        uploading = pool.submit(upload, client, sid)
+        try:
+            assert entered.wait(3)
+            if outstanding == "turn":
+                # No agent call started, and VLM has drained: isolate pending turns.
+                assert vlm_done.wait(3)
+                assert not provider_done.is_set()
+            elif outstanding == "call":
+                # The agent loop timed out and returned; only its live SDK call remains.
+                assert uploading.result(timeout=3).status_code == 202
+                assert vlm_done.wait(3)
+                assert not provider_done.is_set()
+            else:
+                # Both agent turn and VLM API call returned; only worker publication remains.
+                assert uploading.result(timeout=3).status_code == 202
+                assert provider_done.is_set()
+                assert not vlm_done.is_set()
+            monkeypatch.setattr(expo_limits.time, "time", lambda: 1100)
+            assert start(client).json()["code"] == "expo_busy"
+        finally:
+            release.set()
+        assert uploading.result(timeout=3).status_code == 202
+        assert vlm_done.wait(3)
+        # A finished caller may be between returning its response and clearing
+        # the pending counter. Retry with a bounded real deadline.
+        for _ in range(5):
+            new = start(client)
+            if new.status_code == 201:
+                break
+            assert new.json()["code"] == "expo_busy"
+            threading.Event().wait(0.05)
+        assert new.status_code == 201

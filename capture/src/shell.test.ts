@@ -1806,117 +1806,117 @@ describe("mountAppShell", () => {
   it.each(["network", "expo_busy", "expo_limit", "expo_window_closed", "expo_access_denied"])(
     "handles final-turn GET failure (%s) with bounded retry only for transient errors",
     async (failure) => {
-    const mounted = await startSuccessfulSession({
-      agentTurnPollIntervalMs: 0,
-      agentTurnPollMaxAttempts: 2,
-      agentRecoveryPollIntervalMs: 0,
-      agentRecoveryPollMaxAttempts: 2,
-    });
-    stubCanvasContext();
-    setVideoDimensions(mounted.cameraPreview, 640, 480);
+      const mounted = await startSuccessfulSession({
+        agentTurnPollIntervalMs: 0,
+        agentTurnPollMaxAttempts: 2,
+        agentRecoveryPollIntervalMs: 0,
+        agentRecoveryPollMaxAttempts: 2,
+      });
+      stubCanvasContext();
+      setVideoDimensions(mounted.cameraPreview, 640, 480);
 
-    const realFetch = globalThis.fetch.bind(globalThis);
-    let acceptedUploads = 0;
-    let finalTurnPolls = 0;
-    let reconstructionCalls = 0;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-        const url =
-          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-        if (url.includes("/frames")) {
-          acceptedUploads += 1;
-          return realFetch(input, init);
-        }
-        if (url.includes("/agent-message")) {
-          const onFinalTurn = acceptedUploads >= DEFAULT_ORBIT.length;
-          if (!onFinalTurn) {
+      const realFetch = globalThis.fetch.bind(globalThis);
+      let acceptedUploads = 0;
+      let finalTurnPolls = 0;
+      let reconstructionCalls = 0;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+          const url =
+            typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+          if (url.includes("/frames")) {
+            acceptedUploads += 1;
+            return realFetch(input, init);
+          }
+          if (url.includes("/agent-message")) {
+            const onFinalTurn = acceptedUploads >= DEFAULT_ORBIT.length;
+            if (!onFinalTurn) {
+              return Promise.resolve(
+                new Response(
+                  JSON.stringify({
+                    finished: false,
+                    fallback_reason: null,
+                    message: "Continue to the next guided view.",
+                  }),
+                  { status: 200, headers: { "content-type": "application/json" } },
+                ),
+              );
+            }
+            finalTurnPolls += 1;
+            if (finalTurnPolls === 1) {
+              if (failure === "network") {
+                return Promise.reject(new TypeError("synthetic transient network failure"));
+              }
+              return Promise.resolve(
+                new Response(JSON.stringify({ code: failure, message: "Expo refusal" }), {
+                  status: failure === "expo_access_denied" ? 401 : 429,
+                  headers: { "content-type": "application/json" },
+                }),
+              );
+            }
             return Promise.resolve(
               new Response(
                 JSON.stringify({
-                  finished: false,
+                  finished: true,
                   fallback_reason: null,
-                  message: "Continue to the next guided view.",
+                  message: "All coverage slots are complete. Finishing the session.",
                 }),
                 { status: 200, headers: { "content-type": "application/json" } },
               ),
             );
           }
-          finalTurnPolls += 1;
-          if (finalTurnPolls === 1) {
-            if (failure === "network") {
-              return Promise.reject(new TypeError("synthetic transient network failure"));
-            }
+          if (url.includes("/reconstruction")) {
+            reconstructionCalls += 1;
             return Promise.resolve(
-              new Response(JSON.stringify({ code: failure, message: "Expo refusal" }), {
-                status: failure === "expo_access_denied" ? 401 : 429,
-                headers: { "content-type": "application/json" },
-              }),
+              new Response(
+                JSON.stringify({
+                  status: "complete",
+                  glb_url: "https://example.test/model.glb",
+                  reference_tier_used: "charuco_board",
+                  metric: true,
+                  observed_fraction: 0.9,
+                  warnings: [],
+                }),
+                { status: 200, headers: { "content-type": "application/json" } },
+              ),
             );
           }
-          return Promise.resolve(
-            new Response(
-              JSON.stringify({
-                finished: true,
-                fallback_reason: null,
-                message: "All coverage slots are complete. Finishing the session.",
-              }),
-              { status: 200, headers: { "content-type": "application/json" } },
-            ),
-          );
-        }
-        if (url.includes("/reconstruction")) {
-          reconstructionCalls += 1;
-          return Promise.resolve(
-            new Response(
-              JSON.stringify({
-                status: "complete",
-                glb_url: "https://example.test/model.glb",
-                reference_tier_used: "charuco_board",
-                metric: true,
-                observed_fraction: 0.9,
-                warnings: [],
-              }),
-              { status: 200, headers: { "content-type": "application/json" } },
-            ),
-          );
-        }
-        return realFetch(input, init);
-      }),
-    );
+          return realFetch(input, init);
+        }),
+      );
 
-    for (let index = 0; index < DEFAULT_ORBIT.length; index += 1) {
-      const slot = DEFAULT_ORBIT[index];
-      if (slot === undefined) throw new Error("test setup: orbit slot missing");
-      dispatchOrientation(slot.azimuthDeg, 90 - slot.elevationDeg, 0);
-      await vi.waitFor(() => {
-        if (mounted.captureButton.disabled) throw new Error("still disabled");
-      });
-      await captureAndWaitForStatus(mounted, new RegExp(`frame ${String(index)}`, "i"));
-    }
-
-    if (failure !== "network" && failure !== "expo_busy") {
-      await vi.waitFor(() => expect(finalTurnPolls).toBe(1));
-      await new Promise<void>((resolve) => setTimeout(resolve, 20));
-      expect(finalTurnPolls).toBe(1);
-      expect(reconstructionCalls).toBe(0);
-      expect(mounted.trackStopSpy).not.toHaveBeenCalled();
-      return;
-    }
-
-    await vi.waitFor(() => {
-      if (finalTurnPolls < 2) throw new Error("transient retry not observed");
-      if (!mounted.finishStatus.textContent.includes("finished the session")) {
-        throw new Error("automatic finish transition not observed");
+      for (let index = 0; index < DEFAULT_ORBIT.length; index += 1) {
+        const slot = DEFAULT_ORBIT[index];
+        if (slot === undefined) throw new Error("test setup: orbit slot missing");
+        dispatchOrientation(slot.azimuthDeg, 90 - slot.elevationDeg, 0);
+        await vi.waitFor(() => {
+          if (mounted.captureButton.disabled) throw new Error("still disabled");
+        });
+        await captureAndWaitForStatus(mounted, new RegExp(`frame ${String(index)}`, "i"));
       }
-      if (reconstructionCalls === 0) throw new Error("reconstruction polling not started");
-    });
 
-    expect(mounted.trackStopSpy).toHaveBeenCalled();
-    expect(mounted.captureButton.disabled).toBe(true);
-    expect(mounted.finishButton.disabled).toBe(true);
-    expect(mounted.reconstructionStatus.textContent).toContain("Reconstruction complete");
-    expect(savedSessionInTab()).toBeNull();
+      if (failure !== "network" && failure !== "expo_busy") {
+        await vi.waitFor(() => expect(finalTurnPolls).toBe(1));
+        await new Promise<void>((resolve) => setTimeout(resolve, 20));
+        expect(finalTurnPolls).toBe(1);
+        expect(reconstructionCalls).toBe(0);
+        expect(mounted.trackStopSpy).not.toHaveBeenCalled();
+        return;
+      }
+
+      await vi.waitFor(() => {
+        if (finalTurnPolls < 2) throw new Error("transient retry not observed");
+        if (!mounted.finishStatus.textContent.includes("finished the session")) {
+          throw new Error("automatic finish transition not observed");
+        }
+        if (reconstructionCalls === 0) throw new Error("reconstruction polling not started");
+      });
+
+      expect(mounted.trackStopSpy).toHaveBeenCalled();
+      expect(mounted.captureButton.disabled).toBe(true);
+      expect(mounted.finishButton.disabled).toBe(true);
+      expect(mounted.reconstructionStatus.textContent).toContain("Reconstruction complete");
+      expect(savedSessionInTab()).toBeNull();
     },
   );
 
