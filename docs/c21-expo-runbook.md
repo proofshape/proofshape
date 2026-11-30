@@ -27,7 +27,7 @@ four-hour automatic-stop cap:
 | Max concurrent application requests | 4 |
 | Max body read | 15 s; frame limit + 16 KiB multipart overhead; session JSON 4 KiB |
 | Model file size | 20 MiB; no range requests; request budget also caps downloads |
-| Paid Gemini | 0 requests; manual Finish and deterministic capture guidance only |
+| Paid Gemini | 0 requests; manual Finish and deterministic capture guidance only; unchecked VLM blocks Pass (D-084) |
 | Disk | proposed hard 20 GiB dedicated data filesystem, separate bounded 1 GiB temporary storage; verify capacity and real enforcement |
 | TLS proxy | 10 requests/s global, burst 10, 8 concurrent connections, 3 MiB + 16 KiB body cap |
 
@@ -35,6 +35,19 @@ These values are proposals, not measured capacity or a cost guarantee. Stage A
 must prove ordinary 20–30 frame capture fits; record actual cost/credit balance,
 image digest, request and disk usage. If not, obtain agreement before changing
 limits, or use the M2 fallback. Do not silently reset or extend a window.
+
+## Zero-paid-provider inspection limitation (team agreement required)
+
+Both the paid capture agent and VLM supervision are disabled for the proposed
+expo window. Under D-084 the VLM supervisor still writes unchecked sampled-frame
+evidence (missing_api_key); a geometrically eligible Pass therefore becomes
+Rescan, with named vlm_unchecked_frame_<index>_missing_api_key reason codes.
+A geometric Fail still stands and intake Unverifiable remains unchanged. The
+existing VLM veto, observed-only rule, and M2 provider-enabled workflow are
+unchanged. Do not advertise this expo path as demonstrating a clean-part Pass.
+For a Pass demonstration, use the separately verified provider-enabled M2
+path or recording. Team must explicitly accept this limitation for Stage B
+and expo; otherwise do not authorize the zero-paid mode.
 
 ## Proposed Android and remote acceptance amendment
 
@@ -46,6 +59,11 @@ visitors or general expo use in Stage B. Record device/browser/OS, deployment ID
 order/session identifiers, steps, actual duration, PASS/FAIL, guidance/permissions,
 rotation, GLB download and inspection/report navigation. Record the agreed manual
 fallback explicitly. C-23's device result may be used once its claim is merged.
+**Acceptance:** demonstrate capture, reconstruction and GLB, and for a clean
+CAD case verify the report is Rescan with unchecked-frame reason codes (D-084),
+not Pass. Record the outcome and make the limitation visible to testers.
+Retry a manual Finish after a deliberately lost first response: the phone must
+resume reconstruction polling on session_already_finished without a second job.
 If a behavior fix is needed, land it before Dec 2, re-run the relevant checks
 and reauthorize; no behavior changes Dec 3–4. Stage C remains mandatory even
 on failure. The D-072 amendment must be agreed before applying these steps.
@@ -106,7 +124,8 @@ Team agreement is required before relying on this interim policy.
 6. Test missing/bad/revoked/expired token, private routes, old sessions,
    concurrent creation/Finish, malformed/oversized/slow bodies, frame and
    aggregate quotas, request rate and total, model size and range rejection,
-   paid provider disabled, restart persistence and normal reconstruction.
+   paid provider disabled, D-084 clean-CAD Rescan with unchecked-frame reasons,
+   lost Finish response recovery, restart persistence and normal reconstruction.
    For destructive/exhaustion tests use a separate private test ledger and
    separately approved window; never reset the production window.
    If interrupted with an occupied reservation, fail closed: do not edit
