@@ -10,9 +10,12 @@ export interface AgentConversationHandle {
 // `caption`, when given, is a line inside the camera viewfinder that shows only the latest
 // message, so the supplier sees it without scrolling. It is aria-hidden: the log below already
 // announces each message to a screen reader, and a second live region would repeat it.
+// `layoutCaption`, when given, runs each time the caption shows a message, so its position is
+// fitted to the viewfinder as it is now (agent-caption-layout.ts).
 export function mountAgentConversation(
   container: HTMLElement,
   caption?: HTMLElement,
+  layoutCaption?: () => void,
 ): AgentConversationHandle {
   container.hidden = true;
   if (caption) {
@@ -24,6 +27,9 @@ export function mountAgentConversation(
     if (!caption) return;
     caption.textContent = text ?? "";
     caption.hidden = !text;
+    if (text) {
+      layoutCaption?.();
+    }
   }
   container.innerHTML = `
     <section aria-labelledby="agent-conversation-title">

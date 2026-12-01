@@ -163,5 +163,30 @@ describe("mountAgentConversation", () => {
       expect(caption.hidden).toBe(true);
       expect(caption.textContent).toBe("");
     });
+
+    it("fits the caption to the viewfinder each time it shows a message, and only then", () => {
+      document.body.innerHTML = '<div id="agent"></div><p id="caption"></p>';
+      const root = document.getElementById("agent");
+      const caption = document.getElementById("caption");
+      if (!(root instanceof HTMLElement) || !(caption instanceof HTMLElement)) {
+        throw new Error("test roots missing");
+      }
+      const shownWhenFitted: string[] = [];
+      const handle = mountAgentConversation(root, caption, () => {
+        shownWhenFitted.push(caption.hidden ? "(hidden)" : caption.textContent);
+      });
+
+      handle.transportUnavailable();
+      handle.show({ finished: false, fallback_reason: null, message: "" });
+      expect(shownWhenFitted).toEqual([]);
+
+      handle.show({ finished: false, fallback_reason: null, message: "Move to your right." });
+      handle.transportUnavailable();
+      handle.clear();
+      expect(shownWhenFitted).toEqual([
+        "Move to your right.",
+        "Assistant unavailable. Keep following the arrow.",
+      ]);
+    });
   });
 });

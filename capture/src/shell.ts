@@ -19,6 +19,7 @@ import {
   getReconstruction,
   uploadFrame,
 } from "./api.js";
+import { applyCaptionLayout } from "./agent-caption-layout.js";
 import { mountAgentConversation } from "./agent-conversation.js";
 import { requireElement, requireTyped } from "./dom.js";
 import {
@@ -264,8 +265,20 @@ export function mountAppShell(root: HTMLElement, options: AppShellOptions): AppS
   const reportLink = requireTyped(root, "#shell-report-link", HTMLAnchorElement, "<a>");
   const modelViewer = requireElement(root, "#shell-model-viewer");
 
+  // C-28: the caption is fitted to the viewfinder whenever it shows a message, and again when
+  // the viewfinder changes size (a rotation), so it never covers the arrow or the shutter.
   const agentCaption = requireElement(root, "#shell-agent-caption");
-  const agentConversation = mountAgentConversation(agentConversationContainer, agentCaption);
+  const layoutAgentCaption = (): void => {
+    applyCaptionLayout(viewfinder, agentCaption);
+  };
+  const agentConversation = mountAgentConversation(
+    agentConversationContainer,
+    agentCaption,
+    layoutAgentCaption,
+  );
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(layoutAgentCaption).observe(viewfinder);
+  }
 
   const blurDebugStorage =
     options.blurDebug === true
