@@ -17,6 +17,7 @@ from inspection import cad, registration, synthetic
 
 from recon import scale_agreement, service
 from recon.board_pose import BOARD_SQUARE_MM
+from recon.expo_limits import ExpoLedger, ExpoLimits
 from recon.mesh_cleanup import write_glb
 from recon.provenance import labels_to_colors
 from recon.report_narrative import VerdictInput, template_narrative
@@ -192,6 +193,51 @@ def test_getverdict_downgrades_to_rescan_when_vlm_checks_are_unchecked_end_to_en
     body = response.json()
     assert body["verdict"] == "Rescan"
     assert any(code.startswith("vlm_unchecked_frame_") for code in body["reason_codes"])
+
+
+def test_expo_zero_paid_provider_keeps_unchecked_vlm_rescan(tmp_path, monkeypatch):
+    # Use the same measured synthetic clean part as the Pass control above.
+    # A configured key must not enable the paid VLM in expo mode; the genuine
+    # report written by the supervisor must still trigger the D-084 veto.
+    monkeypatch.setattr("recon.expo_limits.time.time", lambda: 1000)
+    monkeypatch.setenv("GEMINI_API_KEY", "must-not-be-used")
+    limits = ExpoLimits(900, 1200, 100, 10, 3, 3, 100, 300, 600)
+    ledger = ExpoLedger.initialize(tmp_path / "window.sqlite", limits)
+    # The agreed #456 expo-only omission must not weaken D-084's VLM veto.
+    real_ambiguity = registration.check_ambiguity
+
+    def ambiguity_with_residual(*args, **kwargs):
+        result = real_ambiguity(*args, **kwargs)
+        return replace(result, best=replace(result.best, free_scale_residual=0.1))
+
+    monkeypatch.setattr(registration, "check_ambiguity", ambiguity_with_residual)
+    app = service.create_app(
+        tmp_path / "sessions",
+        orders_dir=tmp_path / "orders",
+        buyer_key="buyer-secret",
+        pipeline_runner=_make_pipeline_runner(),
+        expo_ledger=ledger,
+    )
+    with TestClient(app) as client:
+        spec = {
+            "features": [{"name": "overall_A", "kind": "overall", "tolerance_mm": 5.0}]
+        }
+        session_id = _finish_a_session_with_cad(client, spec)
+        response = client.get(f"/v1/sessions/{session_id}/verdict")
+        reconstruction = client.get(f"/v1/sessions/{session_id}/reconstruction")
+        assert reconstruction.status_code == 200
+        assert "scale_agreement" not in reconstruction.json()
+        record = app.state.store.load(session_id)
+        assert "scale_agreement" not in record["reconstruction"]
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["verdict"] == "Rescan"
+    assert body["declared_at"] == "post_reconstruction"
+    assert body["orientation_ambiguous"] is False
+    assert body["regions"][0]["contributes_to_verdict"] is True
+    assert "vlm_unchecked_frame_0_missing_api_key" in body["reason_codes"]
+    assert "vlm_unchecked_frame_2_missing_api_key" in body["reason_codes"]
 
 
 def test_getverdict_downgrades_to_rescan_on_a_screen_photo_end_to_end(tmp_path):

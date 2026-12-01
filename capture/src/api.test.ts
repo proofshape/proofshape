@@ -426,3 +426,52 @@ describe("a non-JSON 5xx means the service is unreachable (C-24, #351)", () => {
     expect(error).not.toBeInstanceOf(ServiceUnreachableError);
   });
 });
+
+describe("C-21 expo admission responses", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("returns a structured busy response to session creation", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ code: "expo_busy", message: "Demo session active." }), {
+        status: 400,
+      }),
+    );
+    expect(await createSession("https://example.invalid", "PO-TEST")).toEqual({
+      ok: false,
+      status: 400,
+      error: { code: "expo_busy", message: "Demo session active." },
+    });
+  });
+
+  it("returns upload limits and inactive Finish as structured refusals", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    fetchSpy.mockResolvedValueOnce(
+      new Response(JSON.stringify({ code: "expo_limit", message: "Limit reached." }), {
+        status: 422,
+      }),
+    );
+    fetchSpy.mockResolvedValueOnce(
+      new Response(JSON.stringify({ code: "expo_session_inactive", message: "Inactive." }), {
+        status: 409,
+      }),
+    );
+    const frame = new Blob([FAKE_JPEG_BYTES], { type: "image/jpeg" });
+    const result = await uploadFrame("https://example.invalid", "sess_test", frame, {
+      alpha: 1,
+      beta: 2,
+      gamma: 3,
+    });
+    expect(result).toEqual({
+      ok: false,
+      status: 422,
+      error: { code: "expo_limit", message: "Limit reached." },
+    });
+    expect(await finishSession("https://example.invalid", "sess_test")).toEqual({
+      ok: false,
+      status: 409,
+      error: { code: "expo_session_inactive", message: "Inactive." },
+    });
+  });
+});
