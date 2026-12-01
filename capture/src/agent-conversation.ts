@@ -51,7 +51,11 @@ export function mountAgentConversation(
     status.textContent =
       "Capture assistant is temporarily unavailable. Continue following the capture arrows.";
     delete status.dataset.agentFallbackReason;
-    setCaption("Assistant unavailable. Keep following the arrow.");
+    // The caption follows a shown message: a reply with no text makes the panel visible but
+    // shows no caption, and an outage after it leaves the caption hidden too.
+    if (caption?.hidden === false) {
+      setCaption("Assistant unavailable. Keep following the arrow.");
+    }
   }
 
   function show(result: AgentMessageResult): void {

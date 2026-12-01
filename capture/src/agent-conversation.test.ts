@@ -144,6 +144,12 @@ describe("mountAgentConversation", () => {
       handle.transportUnavailable();
       expect(caption.hidden).toBe(true);
 
+      // A reply with no text makes the panel visible, but it shows no message, so an outage
+      // after it still leaves the caption hidden (@dalwalyk's question on #473).
+      handle.show({ finished: false, fallback_reason: null, message: "" });
+      handle.transportUnavailable();
+      expect(caption.hidden).toBe(true);
+
       handle.show({ finished: false, fallback_reason: null, message: "Move to your right." });
       handle.transportUnavailable();
       expect(caption.hidden).toBe(false);
