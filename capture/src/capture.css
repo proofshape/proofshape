@@ -259,6 +259,36 @@
   white-space: nowrap;
 }
 
+/* The capture assistant's latest message, along the bottom of the preview just above the
+   shutter, so it is read while framing. A soft dark band, plain weight, at most three lines. */
+.agent-caption {
+  position: absolute;
+  right: 12px;
+  bottom: calc(16px + var(--shutter-size) + 10px);
+  left: 12px;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgb(0 0 0 / 50%);
+  color: #ffffff;
+  text-align: center;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 40%);
+  font:
+    500 16px/1.35 system-ui,
+    -apple-system,
+    sans-serif;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  pointer-events: none;
+}
+
+.agent-caption[hidden] {
+  display: none;
+}
+
 /* C-27: a brief, soft flash when a photo is taken. */
 .viewfinder::after {
   content: "";

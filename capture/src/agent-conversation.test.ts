@@ -105,4 +105,57 @@ describe("mountAgentConversation", () => {
     expect(root.hidden).toBe(true);
     expect(root.textContent).toMatch(/no assistant message yet/i);
   });
+  describe("viewfinder caption", () => {
+    function mountWithCaption() {
+      document.body.innerHTML = '<div id="agent"></div><p id="caption"></p>';
+      const root = document.getElementById("agent");
+      const caption = document.getElementById("caption");
+      if (!(root instanceof HTMLElement) || !(caption instanceof HTMLElement)) {
+        throw new Error("test roots missing");
+      }
+      return { root, caption, handle: mountAgentConversation(root, caption) };
+    }
+
+    it("starts hidden and out of the accessibility tree", () => {
+      const { caption } = mountWithCaption();
+      expect(caption.hidden).toBe(true);
+      expect(caption.getAttribute("aria-hidden")).toBe("true");
+    });
+
+    it("shows only the latest message, fallback or agent", () => {
+      const { caption, handle } = mountWithCaption();
+      handle.show({ finished: false, fallback_reason: null, message: "  Move to your right.  " });
+      expect(caption.hidden).toBe(false);
+      expect(caption.textContent).toBe("Move to your right.");
+
+      handle.show({ finished: false, fallback_reason: "timeout", message: "Tilt down a little." });
+      expect(caption.textContent).toBe("Tilt down a little.");
+    });
+
+    it("keeps the last message when a result has none", () => {
+      const { caption, handle } = mountWithCaption();
+      handle.show({ finished: false, fallback_reason: null, message: "Move to your right." });
+      handle.show({ finished: false, fallback_reason: null, message: "   " });
+      expect(caption.textContent).toBe("Move to your right.");
+    });
+
+    it("says the assistant is unavailable only after a message has been shown", () => {
+      const { caption, handle } = mountWithCaption();
+      handle.transportUnavailable();
+      expect(caption.hidden).toBe(true);
+
+      handle.show({ finished: false, fallback_reason: null, message: "Move to your right." });
+      handle.transportUnavailable();
+      expect(caption.hidden).toBe(false);
+      expect(caption.textContent).toMatch(/keep following the arrow/i);
+    });
+
+    it("clear hides and empties it", () => {
+      const { caption, handle } = mountWithCaption();
+      handle.show({ finished: false, fallback_reason: null, message: "Move to your right." });
+      handle.clear();
+      expect(caption.hidden).toBe(true);
+      expect(caption.textContent).toBe("");
+    });
+  });
 });

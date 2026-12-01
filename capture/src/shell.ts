@@ -176,6 +176,7 @@ export const APP_SHELL_HTML = `
     <div id="shell-viewfinder" class="viewfinder" data-guidance="idle">
       <video id="shell-camera-preview" muted playsinline autoplay></video>
       <div id="shell-gyro-overlay"></div>
+      <p id="shell-agent-caption" class="agent-caption" hidden></p>
       <button
         id="shell-capture-button"
         class="shutter"
@@ -263,7 +264,8 @@ export function mountAppShell(root: HTMLElement, options: AppShellOptions): AppS
   const reportLink = requireTyped(root, "#shell-report-link", HTMLAnchorElement, "<a>");
   const modelViewer = requireElement(root, "#shell-model-viewer");
 
-  const agentConversation = mountAgentConversation(agentConversationContainer);
+  const agentCaption = requireElement(root, "#shell-agent-caption");
+  const agentConversation = mountAgentConversation(agentConversationContainer, agentCaption);
 
   const blurDebugStorage =
     options.blurDebug === true
