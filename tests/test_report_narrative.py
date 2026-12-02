@@ -634,6 +634,7 @@ def test_snake_case_name_in_a_derived_reason_code_is_sanitized(
         "sealing_face_not_seen",
         "registration_orientation_ambiguous",
         "registration_failed",
+        "registration_off_board",
         "intake_tolerance_below_k_sigma_floor:hole_A",
         "intake_tolerance_below_method_floor_any_axis:hole_B",
     ],

@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 import open3d as o3d
@@ -731,6 +732,9 @@ def _hu_seventh_moment(loop: np.ndarray) -> float:
 # shape (~8e-7).  G-05's L *is* chiral, but its third-order moments nearly cancel.
 _HANDEDNESS_H7_FLOOR = 1e-8
 
+# Vertices within this of the CAD's lowest z count as its base (STL coordinates are float32).
+_BASE_Z_TOLERANCE_MM = 1e-6
+
 
 @dataclass(frozen=True)
 class HandednessResult:
@@ -808,6 +812,111 @@ def check_handedness(
         reason="handedness mismatch" if mismatched else "handedness matches",
         h7_model=h7_model,
         h7_cad=h7_cad,
+    )
+
+
+# I-18: how far a fitted CAD pose may sit off the fitted board plane before it is flagged.
+# A part resting on the board has its base on the plane; `registration.refine` fits six
+# parameters, so it can lift the CAD until the top faces meet and hide a part that is too tall.
+#
+# Evidence (stories/I/I-18.md, measured 2026-12-01 on `main` at ca94c3a):
+#   * 40 saved runs of the ten calipered parts (photographs, P-41's re-anchored meshes, and the
+#     G-15 app captures in two rooms): base between -2.59 and +0.70 mm of the plane; tilt at
+#     most 3.01 degrees (2.08 on served code).
+#   * synthetic parts 6 mm too tall that Pass at a 4 mm tolerance: base +5.97 to +5.99 mm.
+# Above the plane, 3.5 mm clears every good run by 2.8 mm, sits 2.5 mm under the failure, and
+# is under the smallest tolerance intake accepts (3.6946 mm, I-10).
+# Below the plane no failure has been produced, and good app captures sit lower than
+# photographs do, so the limit is wider: about twice the deepest good run.
+# These are comparison limits for a pose, not inspection tolerances.
+OFF_BOARD_ABOVE_LIMIT_MM = 3.5
+OFF_BOARD_BELOW_LIMIT_MM = 5.0
+OFF_BOARD_TILT_LIMIT_DEG = 4.5
+
+
+@dataclass(frozen=True)
+class BoardContactResult:
+    """I-18: where a fitted CAD pose puts the CAD's base against the fitted board plane.
+
+    `base_height_mm` is the mean height of the CAD's base vertices above the plane (negative:
+    below it). `tilt_deg` is the angle between the posed CAD's up axis and the plane's upward
+    normal.
+    """
+
+    off_board: bool
+    base_height_mm: float
+    tilt_deg: float
+    reason: str
+
+
+def check_board_contact(
+    cad_vertices: np.ndarray,
+    pose: np.ndarray,
+    board_surface: Any,
+    *,
+    above_limit_mm: float = OFF_BOARD_ABOVE_LIMIT_MM,
+    below_limit_mm: float = OFF_BOARD_BELOW_LIMIT_MM,
+    tilt_limit_deg: float = OFF_BOARD_TILT_LIMIT_DEG,
+) -> BoardContactResult:
+    """I-18: is the posed CAD's base on the fitted board plane?
+
+    The CAD's base is its vertices at its lowest z (the reference CADs are authored z-up).
+    `board_surface` is the fitted `recon.part_segmentation.BoardSurface`; its own
+    `height_above_board_mm` gives the height, so the board frame's sign convention (z points into
+    the table) lives in one place. This only measures. It never changes a pose.
+    """
+    cad_vertices = np.asarray(cad_vertices, dtype=np.float64)
+    pose = np.asarray(pose, dtype=np.float64)
+    if cad_vertices.ndim != 2 or cad_vertices.shape[1] != 3 or len(cad_vertices) == 0:
+        raise ValueError("cad_vertices must be a non-empty (n, 3) array.")
+    if pose.shape != (4, 4):
+        raise ValueError("pose must be a 4x4 CAD-to-model transform.")
+    slopes = (float(board_surface.slope_x), float(board_surface.slope_y))
+    if not (
+        np.isfinite(cad_vertices).all()
+        and np.isfinite(pose).all()
+        and all(math.isfinite(value) for value in slopes)
+        and math.isfinite(float(board_surface.z_at_origin_mm))
+    ):
+        raise ValueError(
+            "check_board_contact needs finite vertices, pose and board plane."
+        )
+    for name, value in (
+        ("above_limit_mm", above_limit_mm),
+        ("below_limit_mm", below_limit_mm),
+        ("tilt_limit_deg", tilt_limit_deg),
+    ):
+        if not (math.isfinite(value) and value >= 0):
+            raise ValueError(f"{name} must be finite and non-negative.")
+
+    lowest = float(cad_vertices[:, 2].min())
+    base = cad_vertices[cad_vertices[:, 2] <= lowest + _BASE_Z_TOLERANCE_MM]
+    base_height_mm = float(
+        np.mean(board_surface.height_above_board_mm(_transform(base, pose)))
+    )
+
+    up_model = pose[:3, :3] @ np.array([0.0, 0.0, 1.0])
+    up_length = float(np.linalg.norm(up_model))
+    if up_length == 0.0:
+        raise ValueError("pose has no rotation: its up axis has zero length.")
+    # The plane is z = slope_x*x + slope_y*y + z0 with z into the table, so "up" is -z.
+    normal = np.array([slopes[0], slopes[1], -1.0])
+    normal /= np.linalg.norm(normal)
+    cosine = float(np.clip((up_model / up_length) @ normal, -1.0, 1.0))
+    tilt_deg = float(np.degrees(np.arccos(cosine)))
+
+    reasons: list[str] = []
+    if base_height_mm > above_limit_mm:
+        reasons.append(f"base {base_height_mm:+.2f} mm above the board plane")
+    if base_height_mm < -below_limit_mm:
+        reasons.append(f"base {base_height_mm:+.2f} mm below the board plane")
+    if tilt_deg > tilt_limit_deg:
+        reasons.append(f"tilted {tilt_deg:.2f} degrees from the board plane")
+    return BoardContactResult(
+        off_board=bool(reasons),
+        base_height_mm=base_height_mm,
+        tilt_deg=tilt_deg,
+        reason="; ".join(reasons) if reasons else "base on the board plane",
     )
 
 

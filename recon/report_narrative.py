@@ -301,7 +301,11 @@ _REASON_CODE_PREFIXES = (
 )
 # This project's own fixed text -- never derived from a buyer-controlled name at all.
 _NAMELESS_REASON_CODES = frozenset(
-    {"registration_orientation_ambiguous", "registration_failed"}
+    {
+        "registration_orientation_ambiguous",
+        "registration_failed",
+        "registration_off_board",
+    }
 )
 
 
