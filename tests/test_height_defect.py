@@ -132,7 +132,8 @@ CASES = [
         for cad in (TRIANGLE, PLATE)
         for seed in SEEDS
     ],
-    # s-04, 9 mm too tall: already Rescan (high sigma); it now also says why.
+    # s-04, 9 mm too tall: already Rescan (`overall_in_plane_high_sigma`), with the CAD 7 to
+    # 9 mm off the board. It stays Rescan, and the reason is now the pose.
     *[(PRISM, 1.3, seed, "Rescan", "Rescan") for seed in SEEDS],
 ]
 
