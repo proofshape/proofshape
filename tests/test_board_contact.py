@@ -12,9 +12,12 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
+from inspection.intake_check import (
+    UNVERIFIABLE_THRESHOLD_ANY_AXIS_MM,
+    UNVERIFIABLE_THRESHOLD_IN_PLANE_MM,
+)
 from inspection.pose_judgement import (
-    OFF_BOARD_ABOVE_LIMIT_MM,
-    OFF_BOARD_BELOW_LIMIT_MM,
+    OFF_BOARD_HEIGHT_LIMIT_MM,
     OFF_BOARD_TILT_LIMIT_DEG,
     BoardContactResult,
     check_board_contact,
@@ -87,10 +90,10 @@ def test_base_on_the_plane_is_not_flagged():
 @pytest.mark.parametrize(
     ("lift_mm", "off_board"),
     [
-        (OFF_BOARD_ABOVE_LIMIT_MM - 0.05, False),
-        (OFF_BOARD_ABOVE_LIMIT_MM + 0.05, True),
-        (-(OFF_BOARD_BELOW_LIMIT_MM - 0.05), False),
-        (-(OFF_BOARD_BELOW_LIMIT_MM + 0.05), True),
+        (OFF_BOARD_HEIGHT_LIMIT_MM - 0.05, False),
+        (OFF_BOARD_HEIGHT_LIMIT_MM + 0.05, True),
+        (-(OFF_BOARD_HEIGHT_LIMIT_MM - 0.05), False),
+        (-(OFF_BOARD_HEIGHT_LIMIT_MM + 0.05), True),
     ],
 )
 def test_height_limits_on_each_side_of_the_plane(lift_mm, off_board):
@@ -102,18 +105,13 @@ def test_height_limits_on_each_side_of_the_plane(lift_mm, off_board):
         assert ("above" if lift_mm > 0 else "below") in result.reason
 
 
-def test_the_limit_below_the_plane_is_wider_than_the_one_above():
-    # Good app captures sit below the plane; every false Pass found sits above it (I-18).
-    between = (OFF_BOARD_ABOVE_LIMIT_MM + OFF_BOARD_BELOW_LIMIT_MM) / 2.0
-    assert OFF_BOARD_ABOVE_LIMIT_MM < between < OFF_BOARD_BELOW_LIMIT_MM
-
-    assert (
-        check_board_contact(_box(), _resting_pose(between), _board()).off_board is True
-    )
-    assert (
-        check_board_contact(_box(), _resting_pose(-between), _board()).off_board
-        is False
-    )
+def test_the_height_limit_is_under_the_smallest_tolerance_that_can_pass():
+    # Intake refuses a critical tolerance under these thresholds (I-09, I-10), so no smaller
+    # tolerance can Pass. With the limit below them, the pose alone can't hide a height error
+    # bigger than a tolerance that can Pass. It can still hide up to the limit of a larger
+    # error; I-18's notes say so.
+    assert OFF_BOARD_HEIGHT_LIMIT_MM < UNVERIFIABLE_THRESHOLD_IN_PLANE_MM
+    assert OFF_BOARD_HEIGHT_LIMIT_MM < UNVERIFIABLE_THRESHOLD_ANY_AXIS_MM
 
 
 @pytest.mark.parametrize(
@@ -181,12 +179,12 @@ def test_a_sloped_board_plane_reads_a_part_lying_on_it_as_in_contact():
     )
 
     lifted = check_board_contact(
-        _box(), pose_lifted(OFF_BOARD_ABOVE_LIMIT_MM + 0.5), board
+        _box(), pose_lifted(OFF_BOARD_HEIGHT_LIMIT_MM + 0.5), board
     )
     # Height is measured along z, as BoardSurface does, so it differs from the lift along the
     # normal by the cosine of the plane's tilt.
     assert lifted.base_height_mm == pytest.approx(
-        (OFF_BOARD_ABOVE_LIMIT_MM + 0.5) / abs(up[2]), abs=1e-9
+        (OFF_BOARD_HEIGHT_LIMIT_MM + 0.5) / abs(up[2]), abs=1e-9
     )
     assert lifted.off_board is True
 
@@ -221,8 +219,8 @@ def test_malformed_input_is_refused():
         check_board_contact(np.zeros((0, 3)), _resting_pose(), _board())
     with pytest.raises(ValueError, match="4x4"):
         check_board_contact(_box(), np.eye(3), _board())
-    with pytest.raises(ValueError, match="above_limit_mm"):
-        check_board_contact(_box(), _resting_pose(), _board(), above_limit_mm=-1.0)
+    with pytest.raises(ValueError, match="height_limit_mm"):
+        check_board_contact(_box(), _resting_pose(), _board(), height_limit_mm=-1.0)
 
 
 # --- AmbiguityCheck's reason codes ---------------------------------------------------------------

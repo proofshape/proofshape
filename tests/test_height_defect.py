@@ -6,15 +6,16 @@ meshes), adds 0.15 mm noise, and runs the service's own sequence: global_registe
 check_ambiguity -> compute_deviation -> compute_verdict, at a 4 mm tolerance.
 
 Before I-18, the parts 6 mm too tall returned Pass: `refine` lifted the CAD 6 mm off the board
-until the top faces met. The expected outcomes below were recorded on `main` at ca94c3a, where
-check_ambiguity had no board surface; the "before" column is asserted too, so a change in the
-underlying fit shows up here and not as a silent change of meaning.
+until the top faces met. On Linux a part 9 mm too short Passed the same way, with the CAD sunk
+9 mm below the board. Each case is fitted once and judged twice, without and with the board
+surface, so the "before" verdict is asserted too and a change in the underlying fit shows up
+here, not as a silent change of meaning.
 
 It is synthetic: scaled CADs, no capture and no reconstruction. It tests the verdict logic only.
 
-Each case registers the part twice, about 6 s. The suite runs seed 0 (ten cases); set
-PROOFSHAPE_ALL_SEEDS=1 to run the review's three seeds (30 cases, about 3 minutes). All three
-were run for I-18's record.
+The suite runs seed 0 of the main table and all three seeds of the too-short case (about a
+minute). Set PROOFSHAPE_ALL_SEEDS=1 to run the review's three seeds throughout. All three were
+run for I-18's record.
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ import pytest
 from inspection import registration
 from inspection.cad import load_mesh
 from inspection.deviation import compute_deviation
-from inspection.pose_judgement import OFF_BOARD_ABOVE_LIMIT_MM
+from inspection.pose_judgement import OFF_BOARD_HEIGHT_LIMIT_MM
 from inspection.synthetic import densify_mesh
 from inspection.verdict import compute_verdict
 
@@ -134,7 +135,7 @@ def _assert_same_pose_and_readings(
 
 
 # (CAD, height scale, seed) -> the verdict before I-18 and with it.
-# s-04 at x0.7 (9 mm short) is not here: no candidate refines, see the last test.
+# s-04 at x0.7 (9 mm short) is not here: its outcome depends on the platform, see the last test.
 CASES = [
     # Right height: Pass, and I-18 must not touch it.
     *[
@@ -183,7 +184,7 @@ def test_wrong_height_parts_never_pass_and_right_height_parts_still_do(
     assert contact.off_board is too_tall
     assert (registration.REASON_OFF_BOARD in new_verdict["reason_codes"]) is too_tall
     if too_tall:
-        assert contact.base_height_mm > OFF_BOARD_ABOVE_LIMIT_MM
+        assert contact.base_height_mm > OFF_BOARD_HEIGHT_LIMIT_MM
         # Only this guard fired, so the report doesn't also claim two plausible orientations.
         assert (
             registration.REASON_ORIENTATION_AMBIGUOUS not in new_verdict["reason_codes"]
@@ -199,18 +200,19 @@ def test_wrong_height_parts_never_pass_and_right_height_parts_still_do(
 
 @pytest.mark.parametrize("seed", (0, 1, 2))
 def test_a_part_far_too_short_never_passes(seed):
-    # s-04 at 21 mm instead of 30. What registration does with it depends on the platform:
-    # Open3D's RANSAC draws differ between macOS and Linux.
+    # s-04 at 21 mm instead of 30. What registration does with it depends on the platform
+    # (recorded in I-18's notes, 2026-12-02; the cause isn't established):
     #   * macOS: no candidate has an Observed correspondence within reach, so check_ambiguity
     #     raises with or without the board surface. The service records that as
     #     `registration_failed`, which is Rescan.
-    #   * Linux (CI): a candidate does refine.
-    # Either way the part must not Pass once the board surface is given.
+    #   * Linux (CI): a candidate refines. On seeds 0 and 1 the fit sinks the CAD 9.0 mm below
+    #     the board and the part Passed before I-18; on seed 2 it stays on the board and Fails.
+    # All three seeds run, because this is the only case that hides a part below the plane.
     cad = load_mesh(REFERENCE_CAD / PRISM)
     model = _wrong_height_model(cad, 0.7, seed)
     candidates = registration.global_register(model, cad)
     try:
-        old_verdict, _old_ambiguity, _old_deviation = _verdict(
+        old_verdict, old_ambiguity, old_deviation = _verdict(
             cad, model, candidates, board_surface=None
         )
     except ValueError as exc:
@@ -219,20 +221,21 @@ def test_a_part_far_too_short_never_passes(seed):
             registration.check_ambiguity(candidates, model, cad, board_surface=BOARD)
         return
 
-    new_verdict, new_ambiguity, _new_deviation = _verdict(
+    new_verdict, new_ambiguity, new_deviation = _verdict(
         cad, model, candidates, board_surface=BOARD
     )
+    _assert_same_pose_and_readings(
+        new_ambiguity, old_ambiguity, new_deviation, old_deviation
+    )
     contact = new_ambiguity.board_contact
-    import warnings
+    detail = f"base {contact.base_height_mm:+.2f} mm, tilt {contact.tilt_deg:.2f} deg"
 
-    warnings.warn(
-        f"I-18 probe seed {seed}: before {old_verdict['verdict']} {old_verdict['reason_codes']}; "
-        f"after {new_verdict['verdict']} {new_verdict['reason_codes']}; "
-        f"base {contact.base_height_mm:+.2f} mm, tilt {contact.tilt_deg:.2f} deg; "
-        f"best {new_ambiguity.best.source}",
-        stacklevel=1,
-    )
-    assert new_verdict["verdict"] != "Pass", (
-        f"a part 9 mm too short Passed with the board check on: base "
-        f"{contact.base_height_mm:+.2f} mm, tilt {contact.tilt_deg:.2f} deg"
-    )
+    assert new_verdict["verdict"] != "Pass", f"a part 9 mm too short Passed: {detail}"
+    if contact.off_board:
+        assert contact.base_height_mm < -OFF_BOARD_HEIGHT_LIMIT_MM, detail
+        assert new_verdict["verdict"] == "Rescan"
+        assert registration.REASON_OFF_BOARD in new_verdict["reason_codes"]
+    else:
+        # The fit stayed on the board, so the height error shows and the guard adds nothing.
+        assert new_verdict["verdict"] == old_verdict["verdict"], detail
+        assert new_verdict["reason_codes"] == old_verdict["reason_codes"]

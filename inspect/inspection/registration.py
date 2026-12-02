@@ -1111,8 +1111,8 @@ def check_ambiguity(
     """I-05: refine every I-03 candidate and decide whether the orientation is ambiguous.
 
     I-18: with `board_surface` (the fitted board plane), the best pose is also checked against
-    it. `refine` fits six parameters, so it can lift the CAD off the board and hide a part that
-    is too tall; a best pose off the plane is flagged, and the verdict then returns Rescan.
+    it. `refine` fits six parameters, so it can lift or sink the CAD and hide a part of the
+    wrong height; a best pose off the plane is flagged, and the verdict then returns Rescan.
     Without `board_surface` nothing is checked and the result is what it was before I-18.
 
     On a near-symmetric part the feature that breaks the symmetry is often the defect, so a fit

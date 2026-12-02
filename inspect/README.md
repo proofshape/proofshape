@@ -66,8 +66,8 @@ alignment that explains it away.
   whose only asymmetry is a hole, I-03's best can be the 180° mirror.
 - **A best pose off the board is flagged (I-18).** Given the fitted board surface,
   `check_ambiguity` checks where the best pose puts the CAD's base. `refine` fits six
-  parameters, so it can lift the CAD off the board and hide a part that is too tall. A base more
-  than 3.5 mm above the plane, 5.0 mm below it, or tilted more than 4.5° sets
+  parameters, so it can lift or sink the CAD and hide a part of the wrong height. A base more
+  than 3.5 mm above or below the plane, or tilted more than 4.5°, sets
   `orientation_ambiguous` with the reason code `registration_off_board`.
 - **Merged only when the transforms agree** (I-03's 2° and 1% of CAD extent, 0.25 mm floor).
   Poses that are equivalent only under the CAD's symmetry stay separate: for the printed part

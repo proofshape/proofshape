@@ -817,20 +817,22 @@ def check_handedness(
 
 # I-18: how far a fitted CAD pose may sit off the fitted board plane before it is flagged.
 # A part resting on the board has its base on the plane; `registration.refine` fits six
-# parameters, so it can lift the CAD until the top faces meet and hide a part that is too tall.
+# parameters, so it can lift or sink the CAD until the top faces meet and hide a part of the
+# wrong height.
 #
-# Evidence (stories/I/I-18.md, measured 2026-12-01 on `main` at ca94c3a):
-#   * 40 saved runs of the ten calipered parts (photographs, P-41's re-anchored meshes, and the
-#     G-15 app captures in two rooms): base between -2.59 and +0.70 mm of the plane; tilt at
-#     most 3.01 degrees (2.08 on served code).
-#   * synthetic parts 6 mm too tall that Pass at a 4 mm tolerance: base +5.97 to +5.99 mm.
-# Above the plane, 3.5 mm clears every good run by 2.8 mm, sits 2.5 mm under the failure, and
-# is under the smallest tolerance intake accepts (3.6946 mm, I-10).
-# Below the plane no failure has been produced, and good app captures sit lower than
-# photographs do, so the limit is wider: about twice the deepest good run.
+# Evidence (stories/I/I-18.md, measured 2026-12-01 and 2026-12-02):
+#   * good runs: 40 saved runs of the ten calipered parts (photographs, P-41's re-anchored
+#     meshes, and the G-15 app captures in two rooms) put the base between -2.59 and +0.70 mm
+#     of the plane, tilted at most 3.01 degrees (2.08 on served code).
+#   * hidden height errors (synthetic, 4 mm tolerance): parts 6 mm too tall Passed with the
+#     base +5.97 to +5.99 mm; on Linux a part 9 mm too short Passed with the base -9.0 mm.
+# The height limit is the same on both sides and sits under the smallest tolerance that can
+# Pass (3.6946 mm; intake refuses less, I-09/I-10), so the pose alone can't hide a height error
+# bigger than such a tolerance. It bounds what the pose can hide; it doesn't remove it: up to
+# 3.5 mm of a larger error can still be absorbed. It clears the deepest good run by 0.9 mm.
+# The tilt limit is about 1.5 times the largest tilt in any saved run.
 # These are comparison limits for a pose, not inspection tolerances.
-OFF_BOARD_ABOVE_LIMIT_MM = 3.5
-OFF_BOARD_BELOW_LIMIT_MM = 5.0
+OFF_BOARD_HEIGHT_LIMIT_MM = 3.5
 OFF_BOARD_TILT_LIMIT_DEG = 4.5
 
 
@@ -854,8 +856,7 @@ def check_board_contact(
     pose: np.ndarray,
     board_surface: Any,
     *,
-    above_limit_mm: float = OFF_BOARD_ABOVE_LIMIT_MM,
-    below_limit_mm: float = OFF_BOARD_BELOW_LIMIT_MM,
+    height_limit_mm: float = OFF_BOARD_HEIGHT_LIMIT_MM,
     tilt_limit_deg: float = OFF_BOARD_TILT_LIMIT_DEG,
 ) -> BoardContactResult:
     """I-18: is the posed CAD's base on the fitted board plane?
@@ -882,8 +883,7 @@ def check_board_contact(
             "check_board_contact needs finite vertices, pose and board plane."
         )
     for name, value in (
-        ("above_limit_mm", above_limit_mm),
-        ("below_limit_mm", below_limit_mm),
+        ("height_limit_mm", height_limit_mm),
         ("tilt_limit_deg", tilt_limit_deg),
     ):
         if not (math.isfinite(value) and value >= 0):
@@ -906,9 +906,9 @@ def check_board_contact(
     tilt_deg = float(np.degrees(np.arccos(cosine)))
 
     reasons: list[str] = []
-    if base_height_mm > above_limit_mm:
+    if base_height_mm > height_limit_mm:
         reasons.append(f"base {base_height_mm:+.2f} mm above the board plane")
-    if base_height_mm < -below_limit_mm:
+    if base_height_mm < -height_limit_mm:
         reasons.append(f"base {base_height_mm:+.2f} mm below the board plane")
     if tilt_deg > tilt_limit_deg:
         reasons.append(f"tilted {tilt_deg:.2f} degrees from the board plane")
