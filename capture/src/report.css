@@ -80,6 +80,34 @@ td {
   margin-top: 20px;
 }
 
+/* C-29: on a phone (390 px wide) the two-column header and summary didn't fit. Each item keeps
+   a label column of at least 120 px, so two items side by side needed more width than the
+   screen has: labels printed over values ("Session" over "Report generated") and the page
+   scrolled sideways. Below 640 px the items stack in one column, the label column shrinks
+   instead of forcing the width, and a long value (the session id, the timestamp) wraps inside
+   its own column. Screen only: the print layout below is unchanged. */
+@media screen and (max-width: 640px) {
+  .report-sheet {
+    margin: 0;
+    padding: 16px;
+  }
+
+  .report-meta,
+  .report-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .report-meta div,
+  .report-summary div {
+    grid-template-columns: minmax(0, 9rem) minmax(0, 1fr);
+  }
+
+  .report-meta dd,
+  .report-summary dd {
+    overflow-wrap: anywhere;
+  }
+}
+
 @media print {
   @page {
     size: A4 portrait;

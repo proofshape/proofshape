@@ -11,6 +11,7 @@ import {
   type StoredCaptureSession,
 } from "./session-persistence.js";
 import {
+  APP_SHELL_HTML,
   C25_BLUR_DEBUG_STORAGE_KEY,
   mountAppShell,
   type AppShellOptions,
@@ -3102,5 +3103,19 @@ describe("mountAppShell", () => {
     expect(mounted.finishButton.classList.contains("primary-action")).toBe(true);
     expect(mounted.finishButton.textContent.trim()).toBe("Finish session");
     expect(mounted.finishButton.disabled).toBe(true);
+  });
+});
+
+// C-29: story IDs are the team's bookkeeping, not something an expo visitor should read. The
+// headings carried "(C-04)", "(C-10)" and "(C-11)" from the stories that built each section.
+// Checked on the rendered text, not the raw template, so ids and class names don't count.
+describe("APP_SHELL_HTML visible text (C-29)", () => {
+  it("shows no story ID to the person capturing", () => {
+    const container = document.createElement("div");
+    container.innerHTML = APP_SHELL_HTML;
+    const visibleText = container.textContent;
+
+    expect(visibleText).toContain("Finish session");
+    expect(visibleText).not.toMatch(/\b[A-Z]-\d{2}\b/);
   });
 });
