@@ -43,6 +43,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 body {
   margin: 0;
   background: var(--page-bg);
@@ -327,6 +331,7 @@ body {
   background: var(--viewfinder-bg);
   box-shadow: var(--shadow-lg);
   transition: border-color 200ms ease;
+  scroll-margin-top: 60px;
 }
 
 /* Colour follows the overlay's guidance level (orbit.ts guidanceLevel). */
@@ -527,7 +532,7 @@ body {
 /* A round shutter, bottom centre over the preview. */
 .shutter {
   position: absolute;
-  bottom: 20px;
+  bottom: 16px;
   left: 50%;
   width: var(--shutter-size);
   height: var(--shutter-size);
