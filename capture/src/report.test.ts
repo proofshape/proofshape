@@ -224,6 +224,8 @@ describe("C-15 report page", () => {
     expect(describeReasonCode("intake_tolerance_below_method_floor_any_axis:face_A")).toContain(
       "face_A: the requested tolerance is below a measured method floor",
     );
+    // I-18: a pose off the board gets a plain sentence, not the raw code.
+    expect(describeReasonCode("registration_off_board")).toContain("base on the board");
     expect(describeReasonCode("future_reason_code")).toBe("future_reason_code");
     expect(VERDICT_ACTIONS.Unverifiable).toContain("CMM");
   });

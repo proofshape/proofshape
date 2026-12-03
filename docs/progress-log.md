@@ -3079,3 +3079,20 @@ reliable 2% substitution detection. R-42 is complete as wiring only; the warning
 live and must not be relied upon for scale accuracy or substitution. See [issue #456](https://github.com/proofshape/proofshape/issues/456).
 **Next:** C-21 public deployment preparation, with the team to settle interim handling of
 the diagnostic before public use; X-03 still waits for G-12 and may use verified shape evidence.
+
+## 2026-12-02 — I-18 Done: a CAD pose that leaves the board is flagged (PR #476)
+
+**Who:** @TabeenRaoof; claim #475 approved by @dalwalyk.
+**Result:** 2.5 h actual (est 4). `refine` fits six parameters and nothing checked the result
+against the board, so a fit could lift or sink the CAD and hide a part of the wrong height. On
+the review's synthetic check, parts 6 mm too tall Passed at a 4 mm tolerance with the CAD base
+6 mm above the board, and on Linux a part 9 mm too short Passed with it 9 mm below.
+`check_ambiguity` now flags a best pose more than 3.5 mm off the board plane or tilted more than
+4.5 degrees, with reason `registration_off_board`, and the verdict returns Rescan. No wrong-height
+synthetic part Passes and no Fail changes; on 30 real captures the check fires on none (deepest
+good run -2.59 mm). It bounds what the fit can hide to 3.5 mm rather than removing it.
+Found on the way: the same synthetic input registers differently on macOS and Linux; the cause
+isn't established.
+**Next:** a second member's clean-checkout re-run. Merge before the Dec 3–4 freeze to be served
+at the expo; the AWS image needs a rebuild to pick it up (@mbj1994). On `main`, s-04 lying on its
+other triangular face returns Rescan since I-16, so at the expo it lies on its CAD's down face.

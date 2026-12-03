@@ -329,7 +329,11 @@ on a Mac (§0, C-13). Built by C-01 through C-13; auto-capture by C-27.
 
    A-15 runs one turn after each accepted frame upload, stores the latest result on the session,
    and serves it from read-only `GET /v1/sessions/{id}/agent-message`; polling that GET never
-   repeats a model call or a side effect. C-22's existing panel displays the returned message.
+   repeats a model call or a side effect. The latest message appears as a caption along the
+   bottom of the camera preview, just above the shutter, so it can be read while framing (C-28).
+   On a short preview (a phone held in landscape) it moves to a column at the bottom left, beside
+   the shutter; it never covers the arrow or the shutter, and it steps aside while "Orbit
+   complete" shows. C-22's panel below the viewfinder keeps the full list of messages.
    If A-07 finishes after coverage is complete, the phone treats the session as finished and
    starts reconstruction polling exactly as it does after the supplier taps Finish. Transport
    failure remains optional guidance failure: capture arrows and the manual Finish path still
@@ -504,14 +508,13 @@ treating that as a report error.
 
 The C-14 deviation heatmap opens by default. Only surface that is both Observed and measured is
 coloured by deviation; everything else stays grey (D-005). A region that is not Observed shows
-"—" for deviation, never zero. **I-14/D-086 also leaves Observed surface outside the CAD's actual
-outer top-view outline unmeasured.** Concave outer notches are outside that boundary; interior
-holes remain eligible so hole defects can still be measured. There is no added xy margin because
-the real-session review found no positive margin that separated reconstruction flare from wall
-scatter without biasing the retained wall measurements. The grey outside-outline surface is
-explicitly **not checked** and cannot contribute to Pass or Fail. In particular, a local outward
-wall oversize beyond the outline is not currently a Fail-capable measurement; do not read that
-grey surface as conforming geometry.
+"—" for deviation, never zero. **I-14/D-086 also leaves Observed surface more than 2 mm outside
+the CAD's actual outer top-view outline unmeasured.** Concave outer notches are outside that
+boundary (though a narrow band up to 2 mm inside concave notches is measured);
+interior holes remain eligible so hole defects can still be measured. The 2 mm margin
+(amended from 0 mm by G-13) makes outward wall error of up to 2 mm Fail-capable; readings
+beyond +2 mm remain unmeasured. The grey outside-outline surface is explicitly **not checked**
+and cannot contribute to Pass or Fail.
 
 Choose **Print / Save as PDF** to use the browser's print dialog. Before printing, the page
 snapshots the WebGL heatmap and copies its active legend so the exported page keeps both the image

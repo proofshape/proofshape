@@ -19,6 +19,7 @@ import {
   getReconstruction,
   uploadFrame,
 } from "./api.js";
+import { applyCaptionLayout } from "./agent-caption-layout.js";
 import { mountAgentConversation } from "./agent-conversation.js";
 import { requireElement, requireTyped } from "./dom.js";
 import {
@@ -188,6 +189,7 @@ export const APP_SHELL_HTML = `
     <div id="shell-viewfinder" class="viewfinder" data-guidance="idle">
       <video id="shell-camera-preview" muted playsinline autoplay></video>
       <div id="shell-gyro-overlay"></div>
+      <p id="shell-agent-caption" class="agent-caption" hidden></p>
       <button
         id="shell-capture-button"
         class="shutter"
@@ -273,7 +275,20 @@ export function mountAppShell(root: HTMLElement, options: AppShellOptions): AppS
   const reportLink = requireTyped(root, "#shell-report-link", HTMLAnchorElement, "<a>");
   const modelViewer = requireElement(root, "#shell-model-viewer");
 
-  const agentConversation = mountAgentConversation(agentConversationContainer);
+  // C-28: the caption is fitted to the viewfinder whenever it shows a message, and again when
+  // the viewfinder changes size (a rotation), so it never covers the arrow or the shutter.
+  const agentCaption = requireElement(root, "#shell-agent-caption");
+  const layoutAgentCaption = (): void => {
+    applyCaptionLayout(viewfinder, agentCaption);
+  };
+  const agentConversation = mountAgentConversation(
+    agentConversationContainer,
+    agentCaption,
+    layoutAgentCaption,
+  );
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(layoutAgentCaption).observe(viewfinder);
+  }
 
   const blurDebugStorage =
     options.blurDebug === true
@@ -826,8 +841,12 @@ export function mountAppShell(root: HTMLElement, options: AppShellOptions): AppS
           return;
         }
         if (!result.ok) {
-          // A real 404 means this session is gone, not "the current background turn is late."
+          // Only temporary contention belongs in the bounded final-turn retry policy.
+          // Revoked/expired access, a missing session and exhausted budgets stay terminal.
           agentConversation.transportUnavailable();
+          if (waitForCurrentTurn && result.status === 429 && result.error.code === "expo_busy") {
+            continue;
+          }
           return;
         }
         agentConversation.show(result.body);
@@ -1204,6 +1223,15 @@ async function pollReconstruction(
     }
 
     if (!result.ok) {
+      // Temporary ingress contention consumes one ordinary polling attempt,
+      // just like pending. Permanent authorization/budget refusals stay errors.
+      if (result.status === 429 && result.error.code === "expo_busy") {
+        setStatus(target, "Reconstruction service busy — retrying…", "info");
+        if (attempt < maxAttempts) {
+          await delay(intervalMs);
+        }
+        continue;
+      }
       setStatus(target, `Could not fetch reconstruction — ${result.error.message}`, "error");
       return "error";
     }

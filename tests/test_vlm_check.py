@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from recon.expo_limits import GeminiBudgetRefused
 from recon.vlm_check import (
     MODEL,
     GeminiInspector,
@@ -156,6 +157,7 @@ def test_bounded_executor_dedup_and_timeout_cannot_be_overwritten(tmp_path):
     [
         (TimeoutError("key=secret"), "api_timeout"),
         (RuntimeError("key=secret"), "api_error"),
+        (GeminiBudgetRefused("secret"), "expo_budget_refused"),
         (FileNotFoundError("secret"), "frame_read_error"),
     ],
 )
