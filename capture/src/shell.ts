@@ -169,7 +169,7 @@ export const APP_SHELL_HTML = `
     <div class="order-form">
       <label class="order-label" for="shell-order-code">Order code</label>
       <div class="order-row">
-        <input id="shell-order-code" class="order-input" type="text" placeholder="e.g. PO-48213-A" />
+        <input id="shell-order-code" class="order-input" type="text" placeholder="e.g. PO-H6GK1V42" />
         <button id="shell-start-button" class="order-start" type="button">Start</button>
       </div>
     </div>

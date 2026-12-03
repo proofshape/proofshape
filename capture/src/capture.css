@@ -150,7 +150,7 @@ body {
 
 #shell-agent-conversation p {
   font-size: 13px;
-  color: var(--text-hint);
+  color: var(--text-secondary);
   margin: 0 0 6px;
 }
 
