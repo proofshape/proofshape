@@ -329,7 +329,11 @@ on a Mac (§0, C-13). Built by C-01 through C-13; auto-capture by C-27.
 
    A-15 runs one turn after each accepted frame upload, stores the latest result on the session,
    and serves it from read-only `GET /v1/sessions/{id}/agent-message`; polling that GET never
-   repeats a model call or a side effect. C-22's existing panel displays the returned message.
+   repeats a model call or a side effect. The latest message appears as a caption along the
+   bottom of the camera preview, just above the shutter, so it can be read while framing (C-28).
+   On a short preview (a phone held in landscape) it moves to a column at the bottom left, beside
+   the shutter; it never covers the arrow or the shutter, and it steps aside while "Orbit
+   complete" shows. C-22's panel below the viewfinder keeps the full list of messages.
    If A-07 finishes after coverage is complete, the phone treats the session as finished and
    starts reconstruction polling exactly as it does after the supplier taps Finish. Transport
    failure remains optional guidance failure: capture arrows and the manual Finish path still
