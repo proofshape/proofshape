@@ -161,14 +161,14 @@ const DEFAULT_AGENT_RECOVERY_POLL_MAX_ATTEMPTS = 75;
 
 export const APP_SHELL_HTML = `
   <header class="app-header">
-    <span class="app-logo">ProofShape</span>
+    <h1 class="app-logo">ProofShape</h1>
   </header>
   <section class="start-section">
     <p class="welcome-hint">Enter your order code to begin inspection capture.</p>
     <div class="order-form">
       <label class="order-label" for="shell-order-code">Order code</label>
       <div class="order-row">
-        <input id="shell-order-code" class="order-input" type="text" placeholder="e.g. ORD-1234" />
+        <input id="shell-order-code" class="order-input" type="text" placeholder="e.g. PO-48213-A" />
         <button id="shell-start-button" class="order-start" type="button">Start</button>
       </div>
     </div>

@@ -1,7 +1,7 @@
 /* C-26: the capture viewfinder and app shell styling. */
 
 :root {
-  --guide-arrow: #0d8abc;
+  --guide-arrow: #1d6f8a;
   --guide-arrow-edge: #ffffff;
   --frame-idle: #3a414a;
   --frame-far: #e04848;
@@ -11,24 +11,24 @@
   --chip-bg: rgb(0 0 0 / 60%);
   --chip-fg: #ffffff;
   --shutter: #ffffff;
-  --focus-ring: #0d8abc;
+  --focus-ring: #1d6f8a;
   /* Darker than the on-target frame green so the banner's white text passes 4.5:1. */
-  --complete-bg: #1d8c47;
+  --complete-bg: #23824a;
   --complete-fg: #ffffff;
-  --primary-action: #0d8abc;
+  --primary-action: #1d6f8a;
   --primary-action-fg: #ffffff;
   --arrow-size: clamp(72px, 22vw, 112px);
   --shutter-size: 76px;
   --page-bg: #f0f2f5;
   --surface: #ffffff;
   --text-primary: #111318;
-  --text-secondary: #6b7280;
-  --text-hint: #9ca3af;
+  --text-secondary: #4b5563;
+  --text-hint: #6b7280;
   --border: #e5e7eb;
   --header-bg: #111318;
   --header-fg: #ffffff;
-  --accent: #0d8abc;
-  --accent-soft: #e8f4fa;
+  --accent: #1d6f8a;
+  --accent-soft: #e6f0f5;
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 5%);
   --shadow-md: 0 4px 12px rgb(0 0 0 / 8%);
   --shadow-lg: 0 8px 24px rgb(0 0 0 / 12%);
@@ -47,7 +47,10 @@ body {
   margin: 0;
   background: var(--page-bg);
   color: var(--text-primary);
-  font-family: system-ui, -apple-system, sans-serif;
+  font-family:
+    system-ui,
+    -apple-system,
+    sans-serif;
   line-height: 1.5;
   -webkit-text-size-adjust: 100%;
   -webkit-font-smoothing: antialiased;
@@ -69,6 +72,7 @@ body {
 }
 
 .app-logo {
+  margin: 0;
   font-size: 17px;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -184,7 +188,9 @@ body {
   background: var(--page-bg);
   font-size: 17px;
   color: var(--text-primary);
-  transition: border-color 200ms ease, box-shadow 200ms ease;
+  transition:
+    border-color 200ms ease,
+    box-shadow 200ms ease;
 }
 
 .order-input:focus {
@@ -209,7 +215,9 @@ body {
   cursor: pointer;
   white-space: nowrap;
   -webkit-tap-highlight-color: transparent;
-  transition: transform 100ms ease, box-shadow 100ms ease;
+  transition:
+    transform 100ms ease,
+    box-shadow 100ms ease;
   box-shadow: var(--shadow-sm);
 }
 
@@ -314,18 +322,11 @@ body {
   width: 100%;
   margin: 0 0 10px;
   overflow: hidden;
-  border: 4px solid var(--frame-idle);
+  border: 5px solid var(--frame-idle);
   border-radius: var(--radius-lg);
   background: var(--viewfinder-bg);
   box-shadow: var(--shadow-lg);
-  transition: border-color 200ms ease, border-width 200ms ease;
-}
-
-.viewfinder[data-guidance="far"],
-.viewfinder[data-guidance="near"],
-.viewfinder[data-guidance="on-target"],
-.viewfinder[data-guidance="complete"] {
-  border-width: 5px;
+  transition: border-color 200ms ease;
 }
 
 /* Colour follows the overlay's guidance level (orbit.ts guidanceLevel). */
@@ -435,8 +436,14 @@ body {
 }
 
 @keyframes banner-in {
-  from { transform: scale(0.9); opacity: 0; }
-  to { transform: scale(1); opacity: 1; }
+  from {
+    transform: scale(0.9);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
 }
 
 .gyro-overlay-complete[hidden] {
@@ -481,7 +488,7 @@ body {
   display: block;
   box-sizing: border-box;
   width: 100%;
-  min-height: 54px;
+  min-height: 56px;
   margin: 8px 0;
   padding: 14px 20px;
   border: 0;
@@ -495,7 +502,9 @@ body {
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   box-shadow: var(--shadow-sm);
-  transition: transform 100ms ease, box-shadow 100ms ease;
+  transition:
+    transform 100ms ease,
+    box-shadow 100ms ease;
 }
 
 .primary-action:active:not(:disabled) {
@@ -534,7 +543,9 @@ body {
 }
 
 .viewfinder[data-guidance="on-target"] .shutter:not(:disabled) {
-  box-shadow: 0 0 0 3px rgb(46 157 91 / 50%), 0 2px 12px rgb(0 0 0 / 50%);
+  box-shadow:
+    0 0 0 3px rgb(46 157 91 / 50%),
+    0 2px 12px rgb(0 0 0 / 50%);
 }
 
 .shutter::after {
@@ -600,7 +611,9 @@ body {
   transition: box-shadow 150ms ease;
 }
 .auto-capture-toggle:has(input:checked) {
-  box-shadow: var(--shadow-sm), inset 0 0 0 2px var(--accent-soft);
+  box-shadow:
+    var(--shadow-sm),
+    inset 0 0 0 2px var(--accent-soft);
   color: var(--text-primary);
 }
 .auto-capture-toggle input {
