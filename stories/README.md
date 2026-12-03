@@ -549,6 +549,7 @@ it took much of the wall error with it, on seven of the ten parts.
 | [R-44](R/R-44.md) | Fusion re-anchors each photo to its own board corners, sideways as well as in height and tilt | 6 h | R-23, R-30, R-38 | Done | @dalwalyk |
 | [I-15](I/I-15.md) | The CAD pose holds when the model contains surface that isn't the part | 6 h | I-05, I-13 | Done | @dalwalyk |
 | [I-16](I/I-16.md) | A part lying on a different face from its CAD is flagged, not served as a clean pose | 4 h | I-15 | Done | @dalwalyk |
+| [I-18](I/I-18.md) | A CAD pose that leaves the board is flagged, not served as a clean pose | 4 h | I-15, I-16 | Done | @TabeenRaoof |
 | [G-13](G/G-13.md) | The verdict's floors and outline margin, measured on what the verdict measures | 5 h | R-44, I-15 | Done | @dalwalyk |
 
 
@@ -579,7 +580,7 @@ These stories keep the lane their work lives in. This section only groups them, 
 
 | ID | Story | Est | Depends on | State | Owner |
 |---|---|---|---|---|---|
-| [G-15](G/G-15.md) | The calipered parts, captured through the app, read as their photographs do | 4 h | nothing | Claimed | @TabeenRaoof |
+| [G-15](G/G-15.md) | The calipered parts, captured through the app, read as their photographs do | 4 h | nothing | Done | @TabeenRaoof |
 | [I-17](I/I-17.md) | Why g05_02's walls read worse after I-15, and why `main`'s s-05 pose sits off its walls | 4 h | nothing | Done | @dalwalyk |
 
 ---
