@@ -160,19 +160,30 @@ const DEFAULT_AGENT_RECOVERY_POLL_INTERVAL_MS = 2000;
 const DEFAULT_AGENT_RECOVERY_POLL_MAX_ATTEMPTS = 75;
 
 export const APP_SHELL_HTML = `
-  <section>
-    <h2>Start capture session (C-04)</h2>
-    <label>Order code <input id="shell-order-code" type="text" /></label>
-    <button id="shell-start-button" type="button">Start</button>
-    <div id="shell-resume" hidden>
-      <p id="shell-resume-text"></p>
-      <button id="shell-continue-button" type="button" hidden>Continue session</button>
-      <button id="shell-show-result-button" type="button" hidden>Show result</button>
-      <button id="shell-discard-button" type="button">Start new</button>
+  <header class="app-header">
+    <span class="app-logo">ProofShape</span>
+  </header>
+  <section class="start-section">
+    <div class="order-form">
+      <label class="order-label" for="shell-order-code">Order code</label>
+      <div class="order-row">
+        <input id="shell-order-code" class="order-input" type="text" placeholder="Enter order code" />
+        <button id="shell-start-button" class="order-start" type="button">Start</button>
+      </div>
     </div>
-    <p id="shell-session-status"></p>
-    <p id="shell-camera-status"></p>
-    <p id="shell-gyro-status"></p>
+    <div id="shell-resume" class="resume-panel" hidden>
+      <p id="shell-resume-text"></p>
+      <div class="resume-actions">
+        <button id="shell-continue-button" class="primary-action" type="button" hidden>Continue session</button>
+        <button id="shell-show-result-button" class="primary-action" type="button" hidden>Show result</button>
+        <button id="shell-discard-button" class="secondary-action" type="button">Start new</button>
+      </div>
+    </div>
+    <p id="shell-session-status" class="status-line"></p>
+    <p id="shell-camera-status" class="status-line"></p>
+    <p id="shell-gyro-status" class="status-line"></p>
+  </section>
+  <section class="capture-section">
     <div id="shell-viewfinder" class="viewfinder" data-guidance="idle">
       <video id="shell-camera-preview" muted playsinline autoplay></video>
       <div id="shell-gyro-overlay"></div>
@@ -188,27 +199,25 @@ export const APP_SHELL_HTML = `
       <input id="shell-auto-capture" type="checkbox" />
       Take the photo automatically when on target
     </label>
-    <p id="shell-capture-status"></p>
-    <p id="shell-blur-debug-status" hidden></p>
-    <p id="shell-vlm-hint"></p>
+    <p id="shell-capture-status" class="status-line"></p>
+    <p id="shell-blur-debug-status" class="status-line" hidden></p>
+    <p id="shell-vlm-hint" class="status-line vlm-hint"></p>
   </section>
   <section>
     <div id="shell-agent-conversation"></div>
   </section>
-  <section>
-    <h2>Finish and reconstruct (C-10)</h2>
+  <section class="finish-section">
     <button id="shell-finish-button" class="primary-action" type="button" disabled>
       Finish session
     </button>
-    <button id="shell-retry-reconstruction-button" type="button" hidden>
+    <button id="shell-retry-reconstruction-button" class="secondary-action" type="button" hidden>
       Retry reconstruction
     </button>
-    <p id="shell-finish-status"></p>
-    <p id="shell-reconstruction-status"></p>
-    <a id="shell-report-link" hidden>Open condition report</a>
+    <p id="shell-finish-status" class="status-line"></p>
+    <p id="shell-reconstruction-status" class="status-line"></p>
+    <a id="shell-report-link" class="report-link" hidden>Open condition report</a>
   </section>
-  <section>
-    <h2>3D model (C-11)</h2>
+  <section class="model-section">
     <div id="shell-model-viewer"></div>
   </section>
 `;

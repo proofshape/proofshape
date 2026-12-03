@@ -1,6 +1,4 @@
-/* C-26: the capture viewfinder. The page had no stylesheet before this; only the viewfinder
-   (preview, guidance overlay, shutter, completion banner) and the Finish button are styled
-   here, the rest of the shell is unchanged. */
+/* C-26: the capture viewfinder and app shell styling. */
 
 :root {
   --guide-arrow: #1d6f8a;
@@ -21,16 +19,214 @@
   --primary-action-fg: #ffffff;
   --arrow-size: clamp(72px, 22vw, 112px);
   --shutter-size: 76px;
+  --page-bg: #f5f6f8;
+  --surface: #ffffff;
+  --text-primary: #1a1d21;
+  --text-secondary: #5f6672;
+  --border: #dfe2e6;
+  --header-bg: #1a1d21;
+  --header-fg: #ffffff;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--page-bg);
+  color: var(--text-primary);
+  font-family: system-ui, -apple-system, sans-serif;
+  line-height: 1.4;
+  -webkit-text-size-adjust: 100%;
+}
+
+/* --- App header --- */
+
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  height: 52px;
+  padding: 0 16px;
+  background: var(--header-bg);
+  color: var(--header-fg);
+}
+
+.app-logo {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+/* --- Sections --- */
+
+.start-section,
+.capture-section,
+.finish-section,
+.model-section {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+/* --- Order form --- */
+
+.order-form {
+  padding: 20px;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
+}
+
+.order-label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.order-row {
+  display: flex;
+  gap: 10px;
+}
+
+.order-input {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  padding: 0 14px;
+  border: 2px solid var(--border);
+  border-radius: 10px;
+  background: var(--page-bg);
+  font-size: 17px;
+  color: var(--text-primary);
+  transition: border-color 150ms ease;
+}
+
+.order-input:focus {
+  outline: none;
+  border-color: var(--primary-action);
+}
+
+.order-input::placeholder {
+  color: var(--text-secondary);
+  opacity: 0.6;
+}
+
+.order-start {
+  height: 48px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--primary-action);
+  color: var(--primary-action-fg);
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+  transition: filter 100ms ease;
+}
+
+.order-start:active {
+  filter: brightness(0.9);
+}
+
+/* --- Resume panel --- */
+
+.resume-panel {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
+}
+
+.resume-panel p {
+  margin: 0 0 10px;
+  font-size: 15px;
+  color: var(--text-secondary);
+}
+
+.resume-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* --- Status lines --- */
+
+.status-line {
+  margin: 6px 0;
+  font-size: 14px;
+  color: var(--text-secondary);
+  min-height: 0;
+}
+
+.status-line:empty {
+  display: none;
+}
+
+.vlm-hint:not(:empty) {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
+  color: var(--text-primary);
+  font-size: 15px;
+}
+
+/* --- Report link --- */
+
+.report-link {
+  display: block;
+  margin-top: 12px;
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--primary-action);
+  color: var(--primary-action-fg);
+  font-size: 16px;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.report-link:active {
+  filter: brightness(0.9);
+}
+
+/* --- Secondary action button --- */
+
+.secondary-action {
+  height: 44px;
+  padding: 0 18px;
+  border: 2px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .viewfinder {
   position: relative;
   box-sizing: border-box;
-  width: min(100%, 480px);
-  margin: 8px 0;
+  width: 100%;
+  margin: 0 0 8px;
   overflow: hidden;
   border: 6px solid var(--frame-idle);
-  border-radius: 12px;
+  border-radius: 14px;
   background: var(--viewfinder-bg);
   transition: border-color 150ms ease;
 }
@@ -175,12 +371,12 @@
   line-height: 1.3;
 }
 
-/* Finish session: a full-width, thumb-sized button. */
+/* Full-width, thumb-sized button. */
 .primary-action {
   display: block;
   box-sizing: border-box;
-  width: min(100%, 480px);
-  min-height: 56px;
+  width: 100%;
+  min-height: 52px;
   margin: 8px 0;
   padding: 12px 20px;
   border: 0;
@@ -188,7 +384,7 @@
   background: var(--primary-action);
   color: var(--primary-action-fg);
   font:
-    600 19px/1.2 system-ui,
+    600 17px/1.2 system-ui,
     -apple-system,
     sans-serif;
   cursor: pointer;
@@ -277,11 +473,19 @@
 .auto-capture-toggle {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin: 4px 0 8px;
-  font-size: 16px;
+  gap: 10px;
+  margin: 4px 0 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
+  font-size: 15px;
+  color: var(--text-primary);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 .auto-capture-toggle input {
   width: 22px;
   height: 22px;
+  accent-color: var(--primary-action);
 }
