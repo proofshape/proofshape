@@ -2,7 +2,7 @@ openapi: "3.1.0"
 
 info:
   title: ProofShape capture/reconstruction/inspection API
-  version: "1.7.0"
+  version: "1.10.0"
   description: >
     The frozen interface between the capture app and the reconstruction/inspection service
     (F-03). Capture codes against this file; reconstruction implements it. Changing it requires
@@ -20,7 +20,15 @@ info:
     or not a finite positive number at verdict time. 1.7.0 (I-10, D-079) additively adds an
     optional order-level `verdict`, using the existing `VerdictResult` schema, so a critical
     tolerance below the measured method floor can resolve to `Unverifiable` at intake before any
-    session exists.
+    session exists. 1.8.0 (A-09, D-082) additively adds an optional `VerdictResult.narrative`: a
+    short plain-language summary built deterministically from the verdict's own fields, never
+    from a model -- D-082 found no way to make a free-text LLM narrative safe against the hard
+    rule, so v1 serves the templated half only. 1.9.0 (A-15, D-031) additively serves the capture
+    agent's latest persisted turn at GET /sessions/{session_id}/agent-message. The GET is read-only:
+    the turn runs after an accepted frame upload, and the result tells the phone whether A-07
+    finished the session and whether its deterministic fallback was used.
+    1.10.0 (C-21) adds expo-only admission rejection codes to the existing 400, 422,
+    and 409 responses. The normal M2/local path is unchanged.
 
 servers:
   - url: /v1
@@ -148,11 +156,20 @@ paths:
               schema:
                 $ref: "#/components/schemas/Session"
         "400":
-          description: The order code is unknown or the request is malformed.
+          description: The order code is unknown, the request is malformed, or expo admission is refused.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorDetail"
+        "401":
+          $ref: "#/components/responses/ExpoUnauthorized"
+        "403":
+          $ref: "#/components/responses/ExpoForbidden"
+        "413":
+          $ref: "#/components/responses/ExpoOversized"
+        "429":
+          $ref: "#/components/responses/ExpoLimited"
+
 
   /sessions/{session_id}/frames:
     post:
@@ -183,11 +200,21 @@ paths:
         "422":
           description: >
             Frame rejected — a structured error naming why, from the failure modes R-02 and R-04
-            report (R-14's third acceptance criterion). Does not end the session; capture retries.
+            report (R-14's third acceptance criterion). In bounded expo mode, an inactive session,
+            closed window or exhausted budget is also refused; the operator must resolve it before retry.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorDetail"
+        "401":
+          $ref: "#/components/responses/ExpoUnauthorized"
+        "403":
+          $ref: "#/components/responses/ExpoForbidden"
+        "413":
+          $ref: "#/components/responses/ExpoOversized"
+        "429":
+          $ref: "#/components/responses/ExpoLimited"
+
 
   /sessions/{session_id}/finish:
     post:
@@ -207,11 +234,20 @@ paths:
               schema:
                 $ref: "#/components/schemas/Session"
         "409":
-          description: The session has too few accepted frames, or was already finished.
+          description: The session has too few accepted frames, was already finished, or expo admission is refused.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorDetail"
+        "401":
+          $ref: "#/components/responses/ExpoUnauthorized"
+        "403":
+          $ref: "#/components/responses/ExpoForbidden"
+        "413":
+          $ref: "#/components/responses/ExpoOversized"
+        "429":
+          $ref: "#/components/responses/ExpoLimited"
+
 
   /sessions/{session_id}/reconstruction:
     get:
@@ -237,6 +273,49 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorDetail"
+        "401":
+          $ref: "#/components/responses/ExpoUnauthorized"
+        "403":
+          $ref: "#/components/responses/ExpoForbidden"
+        "413":
+          $ref: "#/components/responses/ExpoOversized"
+        "429":
+          $ref: "#/components/responses/ExpoLimited"
+
+
+  /sessions/{session_id}/agent-message:
+    get:
+      operationId: getAgentMessage
+      summary: Fetch the latest capture-agent message
+      description: >
+        A-15 / v1.9. The agent turn runs after an accepted frame upload and is persisted on the
+        session. This GET is read-only so polling never repeats model calls or session-finishing
+        side effects. When A-07 finishes the session after full orbit coverage, finished is true
+        and the phone transitions to reconstruction polling.
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      responses:
+        "200":
+          description: Latest agent result, or an empty message before the first turn.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentMessageResult"
+        "404":
+          description: No session has this id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorDetail"
+        "401":
+          $ref: "#/components/responses/ExpoUnauthorized"
+        "403":
+          $ref: "#/components/responses/ExpoForbidden"
+        "413":
+          $ref: "#/components/responses/ExpoOversized"
+        "429":
+          $ref: "#/components/responses/ExpoLimited"
+
 
   /sessions/{session_id}/verdict:
     get:
@@ -276,8 +355,43 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorDetail"
+        "401":
+          $ref: "#/components/responses/ExpoUnauthorized"
+        "403":
+          $ref: "#/components/responses/ExpoForbidden"
+        "413":
+          $ref: "#/components/responses/ExpoOversized"
+        "429":
+          $ref: "#/components/responses/ExpoLimited"
+
 
 components:
+  responses:
+    ExpoUnauthorized:
+      description: 'Expo only: missing, invalid or revoked transport token.'
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorDetail"
+    ExpoForbidden:
+      description: 'Expo only: private route, session outside the current window, or range request.'
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorDetail"
+    ExpoOversized:
+      description: 'Expo only: request body size or read-time limit exceeded.'
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorDetail"
+    ExpoLimited:
+      description: 'Expo only: request rate, concurrency, window or budget exceeded.'
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorDetail"
+
   parameters:
     OrderCode:
       name: order_code
@@ -414,6 +528,11 @@ components:
             - buyer_auth_required
             - malformed_request
             - internal_error
+            - expo_busy
+            - expo_limit
+            - expo_session_inactive
+            - expo_window_closed
+            - expo_access_denied
           description: >
             Covers the failure modes R-02 and R-04 report (R-14's third acceptance criterion),
             plus the session-lifecycle and frame-gate errors this contract's own endpoints need.
@@ -614,6 +733,25 @@ components:
           description: >
             v1.1. Absent (never null) until a VLM check of this session has completed.
 
+    AgentMessageResult:
+      type: object
+      additionalProperties: false
+      required: [finished, fallback_reason, message]
+      description: >
+        A-15 / A-07 phone-facing result for the latest accepted-frame turn. fallback_reason is
+        null on the normal model path and names the deterministic A-08 fallback when no Gemini key
+        is configured, or when the model errors, times out, or loops. message is plain text and
+        may be null before any useful supplier-facing line exists.
+      properties:
+        finished:
+          type: boolean
+          description: True whenever the session is finished, whether by A-07/A-08 after coverage or by manual Finish.
+        fallback_reason:
+          type: [string, "null"]
+          enum: [model_error, timeout, loop_detected, null]
+        message:
+          type: [string, "null"]
+
     VlmFeedback:
       type: object
       required: [frame_index, hint, same_part, hands_occluding, screen_photo, lighting_adequate]
@@ -704,6 +842,13 @@ components:
           items:
             type: string
           description: Machine-readable reasons behind an Unverifiable, Rescan or Fail, for the report page to explain in plain language.
+        narrative:
+          type: string
+          description: >
+            A-09/D-082: a short plain-language summary of this verdict, built deterministically
+            from this same object's own fields -- never from a photograph or the 3D model, and
+            never written by a model. Optional so a client built against an older version of
+            this schema is unaffected.
       x-proofshape-extends-at:
         description: >
           Not a real field — a vendor-extension marker at the schema level, so tooling and

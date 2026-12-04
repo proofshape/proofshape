@@ -91,6 +91,7 @@ they do.
 | **Claimed** | Someone has put their `@github-handle` on it, in the story file and in this index, before starting. |
 | **In review** | Pull request open, waiting on one approval. |
 | **Done** | Merged, and the completion record below is filled in. P stories have one exception here, stated in `AGENTS.md`'s definition of done (D-052). |
+| **Cut** | Decided, not left silently open (working agreement 4, §10's boundary call): never started, and won't be. The story file records why and points to the decision. Owner is `_unclaimed_`. A story that depends on a Cut one does not become Ready by waiting — the checker's cascade only treats `Done` as satisfied, so re-scope or re-point its own dependency instead of leaving it Blocked forever. |
 
 ### Completion record
 
@@ -234,9 +235,11 @@ Full detail in each story file.
 | [G-06](G/G-06.md) | Caliper the golden-set parts and the printed board | 1.5 h | nothing | Done | @TabeenRaoof |
 | [G-07](G/G-07.md) | Reliability curve: does per-vertex σ predict measured error | 6 h | G-04 | Done | @dalwalyk |
 | [G-08](G/G-08.md) | Photograph the specimen batch as a fixture set | 4 h | G-02, G-06 | Done | @TabeenRaoof |
-| [G-09](G/G-09.md) | Photograph the defect ladder | 1.5 h | G-05, G-08 | Claimed | @TabeenRaoof |
-| [G-10](G/G-10.md) | σ_floor for the sheet and card references | 5 h | G-04 | Ready | _unclaimed_ |
-| [G-11](G/G-11.md) | Robustness set (glossy, dark and thin parts, a screen photo, the wrong part) | 4 h | G-01, G-02 | Claimed | @TabeenRaoof |
+| [G-09](G/G-09.md) | Photograph the defect ladder | 1.5 h | G-05, G-08 | Done | @TabeenRaoof |
+| [G-10](G/G-10.md) | σ_floor for the sheet and card references | 5 h | G-04 | Cut | _unclaimed_ |
+| [G-11](G/G-11.md) | Robustness set (glossy, dark and thin parts, a screen photo, the wrong part) | 4 h | G-01, G-02 | Done | @TabeenRaoof |
+| [G-12](G/G-12.md) | Print, caliper and photograph a top-face bump for X-03's planted defect | 3 h | G-05, G-09 | Claimed | @TabeenRaoof |
+| [G-14](G/G-14.md) | The capture photos carry no location, and live somewhere that outlives the semester | 3 h | nothing | Claimed | @TabeenRaoof |
 
 ---
 
@@ -329,12 +332,12 @@ Full detail in each story file.
 | [A-11](A/A-11.md) | Show the VLM hint to the supplier: contract field and capture message (D-031) | 4 h | nothing | Done | @TabeenRaoof |
 | [A-06](A/A-06.md) | Agent tool definitions: the five capture tools as typed, deterministic server functions | 5 h | nothing | Done | @dalwalyk |
 | [A-08](A/A-08.md) | Deterministic capture policy: the agent's fallback, so every session completes | 5 h | A-06 | Done | @dalwalyk |
-| [A-02](A/A-02.md) | VLM verdict veto | 4 h | A-01, A-11, A-14, I-07 | Blocked | _unclaimed_ |
+| [A-02](A/A-02.md) | VLM verdict veto | 4 h | A-01, A-11, A-14, I-07 | Done | @dalwalyk |
 | [A-03](A/A-03.md) | Prose-to-spec parser | 8 h | nothing | Done | @dalwalyk |
 | [A-05](A/A-05.md) | Disagreement map | 8 h | A-04, A-12 | Done | @TabeenRaoof |
 | [A-07](A/A-07.md) | Agent loop: the tool-calling loop and fallback, against a recorded or mock model | 16 h | A-06, A-08 | Done | @dalwalyk |
 | [A-13](A/A-13.md) | Agent model pin and a live check | 4 h | A-07 | Done | @dalwalyk |
-| [A-09](A/A-09.md) | Report narrative | 5 h | C-15, I-07 | Claimed | @dalwalyk |
+| [A-09](A/A-09.md) | Report narrative | 5 h | C-15, I-07 | Done | @dalwalyk |
 
 **Waiting on a decision, no story yet:**
 - **Completion on a host that serves suppliers.** A-12's runner works on a CUDA host, but two
@@ -425,7 +428,7 @@ mapping and the capacity note.
 3. **A-14** (the VLM tips a supplier sees, and the screen-photo gate);
 4. **C-25**.
 
-R-39 is now Ready after R-37 completed; A-02 still waits on I-07.
+R-39 is now Ready after R-37 completed; A-02 is now Ready because A-01, A-11, A-14 and I-07 are Done.
 
 Issues per story:
 - C-24 #351, #352
@@ -438,7 +441,8 @@ Issues per story:
 
 **No story, and why:**
 - **#181 and #200 wait on a team decision**, as before (D-039 and D-047). #181's fix is a
-  prerequisite of X-03.
+  prerequisite of X-03. *2026-11-18 (#397): #181 now has a story, R-41, whose first criterion is
+  that decision.*
 - **#107 (a Lightning cost guard)** is one of D-072's four conditions for a public service. It
   gets a story only if the team takes that path.
 - **#246 and #247 (the Poisson fallback)** are known limitations of a fallback the service never
@@ -452,10 +456,133 @@ Full detail in each story file.
 | ID | Story | Est | Depends on | State | Owner |
 |---|---|---|---|---|---|
 | [C-24](C/C-24.md) | Capture survives interruptions: a plain outage message, and a session that survives a reload | 5 h | C-13, C-18 | Done | @TabeenRaoof |
-| [C-25](C/C-25.md) | Frame gate: check the blur threshold against a real motion-blurred frame | 2 h | C-06 | Ready | _unclaimed_ |
-| [A-14](A/A-14.md) | VLM capture checks: frame 0 is the reference, an orbit isn't a change, and the sampling gap is decided | 3 h | A-01, A-11 | Claimed | @mbj1994 |
+| [C-25](C/C-25.md) | Frame gate: check the blur threshold against a real motion-blurred frame | 2 h | C-06 | Done | @mbj1994 |
+| [A-14](A/A-14.md) | VLM capture checks: frame 0 is the reference, an orbit isn't a change, and the sampling gap is decided | 3 h | A-01, A-11 | Done | @mbj1994 |
 | [R-39](R/R-39.md) | cad_size_check: the top-face blob is the part, not a pile of stray points | 3 h | R-37 | Done | @mbj1994 |
 | [R-40](R/R-40.md) | Mesh cleanup always terminates and always returns a manifold mesh | 4 h | R-27, R-30 | Done | @dalwalyk |
+| [C-26](C/C-26.md) | Capture viewfinder: a visible guidance arrow, an on-target frame colour, a round shutter | 2 h | C-07, C-09 | Done | @TabeenRaoof |
+| [C-27](C/C-27.md) | Auto-capture: take the photo when the phone is on target and steady (freeze exception, off by default) | 3 h | C-26, C-06 | Done | @TabeenRaoof |
+| [C-28](C/C-28.md) | The capture assistant's latest message, shown inside the viewfinder | 1 h | C-22, C-26, A-15 | Done | @TabeenRaoof |
+| [C-29](C/C-29.md) | The report reads on a phone, and the capture page drops its developer text (freeze exception asked) | 1 h | C-15, C-26 | Done | @TabeenRaoof |
+
+---
+
+## X-03's prerequisites from the dry run (P-35)
+
+On 2026-11-19, X-03's planted-shift scenario was dry-run on `main` (`aeadbc4`) with G-09's real
+photographs (#407). The G-05 control and the 4 mm hole shift both came back Rescan, on
+orientation ambiguity alone. With ambiguity set aside, both Fail, the control included, from
+base flare outside the CAD's outline. Neither cause had a story, so X-03 now depends on both.
+They fix shipped behaviour rather than add features, so they can land before the Dec 3–4 code
+freeze, as R-41 and R-42 did. `stories/P/P-35.md` has the capacity note.
+
+- **I-13:** I-05 ranks poses by fitness but decides ambiguity on inlier RMSE alone (D-061).
+  Its fix amends D-061.
+- **I-14:** I-06's declared 10 mm footprint margin lets the base flare be measured as part.
+  Its fix is a new decision. #292 (`s-02`'s board skin) stays open: it's a different place.
+
+| ID | Story | Est | Depends on | State | Owner |
+|---|---|---|---|---|---|
+| [I-13](I/I-13.md) | Orientation ambiguity uses coverage, not inlier RMSE alone (#407) | 3 h | I-05 | Done | @dalwalyk |
+| [I-14](I/I-14.md) | Base flare outside the CAD's outline is measured as part, and fails good parts (#407) | 4 h | I-06, I-07 | Done | @mbj1994 |
+
+---
+
+## Final deliverables and the Dec 2 work (P-37)
+
+Written up on 2026-11-20, from a check of the sprint plan's S6–S8 work and the open issues
+against the stories. The final report and the final presentation are deliverables the sprint
+plan schedules for S7 and S8, and neither had a story. P-35 left both out on purpose, as later
+work. `stories/P/P-37.md` has the capacity note.
+
+Two more pieces of work have to land by Dec 2:
+
+- **A printed top-face bump for X-03** is #407's option 1. On the measured pair and specs, the
+  re-shot 4 mm hole shift reads like its control (#421). *2026-11-21:* the team took the option.
+  It is G-12, in the ground-truth table, claimed by @TabeenRaoof. Its claim amended D-069 and
+  re-worded X-03's first criterion, so it merged only with both other members' approval.
+- **A-15** serves the capture agent (#406). It's required scope, because generative-AI components
+  are never cut (`AGENTS.md`, D-017). It's a new route after M5's freeze and a D-031 round, so it
+  merges only at the Dec 2 boundary, by named exception.
+
+**P-40, the expo poster,** was written on 2026-11-20, after the team was given SFBU's poster
+template, and claimed on 2026-11-22. It answers P-39's open question about expo material with a
+story of its own. Its file lists the information still to collect before printing.
+
+| ID | Story | Est | Depends on | State | Owner |
+|---|---|---|---|---|---|
+| [P-38](P/P-38.md) | Final report | 10 h | nothing | Ready | _unclaimed_ |
+| [P-39](P/P-39.md) | Final presentation and demo script | 5 h | nothing | Claimed | @mbj1994 |
+| [P-40](P/P-40.md) | Expo poster | 1 h | nothing | Claimed | @TabeenRaoof |
+| [A-15](A/A-15.md) | Serve the capture agent: the agent-message route (D-031) and C-22's panel live | 6 h | A-07, A-13, C-22 | Done | @mbj1994 |
+
+---
+
+## Accuracy review on the ten calipered parts (P-41)
+
+On 2026-11-20, `main` (`607450a`) was run on the ten printed parts that have caliper readings,
+each against its own CAD. Each part's top-face vertices scatter 0.10 to 0.35 mm about their own
+median. Walls read 0.1 to 2.1 mm inside the CAD, and a good part first Passes at 3.7 to 6 mm with
+ambiguity set aside. Photos disagree sideways by a median 1.6 mm after R-30, which corrects each
+photo's height and tilt but not where it sits in the board plane. A scratch test that corrected
+it took much of the wall error with it, on seven of the ten parts.
+`docs/accuracy-review-2026-11-20.md` has the measurements, and
+`scripts/measure_part_accuracy.py` re-runs them.
+
+- **R-44** re-anchors each photo to its own board corners before fusion. It completes R-30's
+  correction rather than adding a feature, so it can land before the Dec 3–4 code freeze. Whether
+  it is on in the served path is a team decision, with a condition on the CAD alignment that
+  P-41's run doesn't meet yet.
+- **I-15** is that condition. The pose search samples the whole model surface, and on six of
+  the ten parts 12 to 44% of the Observed model is stray surface near the board. With R-44's
+  correction on and nothing else changed, the G-05 control comes out 180° off with no ambiguity
+  flag. The story names the stage that loses the pose before it fixes anything.
+- **I-16** flags a part that lies on a different face from its CAD, which the pose search can't
+  turn over. In the golden s-04 capture the block lay on its other triangular face and came back
+  unflagged. I-15 records that as a known limit until this lands, after the code freeze.
+- **G-13** measures the verdict's floors and outline margin on the fused mesh, once R-44 and I-15
+  have landed. The floors in use (D-073, D-078) were measured on the raw cloud, and the 0 mm
+  margin (D-086) on `main`'s meshes. The choice of numbers is inside the story, and the constants
+  change only if both other members approve.
+
+| ID | Story | Est | Depends on | State | Owner |
+|---|---|---|---|---|---|
+| [R-44](R/R-44.md) | Fusion re-anchors each photo to its own board corners, sideways as well as in height and tilt | 6 h | R-23, R-30, R-38 | Done | @dalwalyk |
+| [I-15](I/I-15.md) | The CAD pose holds when the model contains surface that isn't the part | 6 h | I-05, I-13 | Done | @dalwalyk |
+| [I-16](I/I-16.md) | A part lying on a different face from its CAD is flagged, not served as a clean pose | 4 h | I-15 | Done | @dalwalyk |
+| [I-18](I/I-18.md) | A CAD pose that leaves the board is flagged, not served as a clean pose | 4 h | I-15, I-16 | Done | @TabeenRaoof |
+| [G-13](G/G-13.md) | The verdict's floors and outline margin, measured on what the verdict measures | 5 h | R-44, I-15 | Done | @dalwalyk |
+
+
+---
+
+## Accuracy testing (P-42)
+
+On 2026-11-24, after I-15 and R-44 merged, P-41's script was re-run on the ten calipered parts with
+`main` at `70b2773`.
+- **Reconstruction:** every part's model was byte-identical to P-41's run, so R-44's correction,
+  off by default, changes nothing.
+- **Poses:** eight of the ten are the same, by I-15's measure. s-05 and `g05_00` moved, both
+  as I-15's record already shows.
+- **Ambiguity:** unchanged on all ten.
+- **Deviations from each part's own CAD:** these include print and registration error, not
+  reconstruction error alone. They mostly hold. The two exceptions are I-17's.
+
+The ten-part comparison used photographs taken with the camera app. Evidence from app captures
+so far covers one part, s-04. The expo captures through the app, in a hall nobody has seen.
+These stories keep the lane their work lives in. This section only groups them, as P-41's does.
+
+- **G-15** captures the ten parts through the app on `main` and measures them as their
+  photographs were measured. It repeats at least four parts in a second room and light.
+- **I-17** traces `g05_02`'s walls reading 0.42 mm worse with the same pose, and `main`'s s-05
+  pose sitting 9–14° off its walls. It fixes only what can land before the Dec 4 code freeze.
+- **The expo hall itself** (Sat Dec 5, Fremont) belongs to R-36, which owns the room rehearsal.
+  Its network plan, power and warm-up run go into R-36's runbook in #371, not into a new story.
+
+| ID | Story | Est | Depends on | State | Owner |
+|---|---|---|---|---|---|
+| [G-15](G/G-15.md) | The calipered parts, captured through the app, read as their photographs do | 4 h | nothing | Done | @TabeenRaoof |
+| [I-17](I/I-17.md) | Why g05_02's walls read worse after I-15, and why `main`'s s-05 pose sits off its walls | 4 h | nothing | Done | @dalwalyk |
 
 ---
 
@@ -507,11 +634,11 @@ Full detail in each story file.
 | [R-37](R/R-37.md) | cad_size_check: corner-to-corner edge measurement and a pose search that can't land wrong | 5 h | R-22 | Done | @mbj1994 |
 | [R-38](R/R-38.md) | R-23's alignment solve needs per-frame outlier rejection and a real residual gate | 4 h | R-23 | Done | @dalwalyk |
 | [C-16](C/C-16.md) | Buyer setup page: CAD, tolerance table, placement note, capture link | 5 h | C-13, R-34 | Done | @mbj1994 |
-| [C-17](C/C-17.md) | Board PDF with the order code: printed code, QR code, orientation arrow | 4 h | C-16 | Claimed | @mbj1994 |
+| [C-17](C/C-17.md) | Board PDF with the order code: printed code, QR code, orientation arrow | 4 h | C-16 | Done | @mbj1994 |
 | [C-18](C/C-18.md) | Device testing: the capture path on one iPhone | 3 h | C-13, C-20 | Done | @dalwalyk |
 | [C-21](C/C-21.md) | Host the capture app: CI build, GitHub Pages from main, O-005 answered | 4 h | C-13 | Claimed | @mbj1994 |
 | [C-22](C/C-22.md) | Agent conversation view | 6 h | A-07 | Done | @mbj1994 |
-| [C-23](C/C-23.md) | Device testing: the capture path on an Android phone | 2 h | C-13, C-20 | Ready | _unclaimed_ |
+| [C-23](C/C-23.md) | Device testing: the capture path on an Android phone | 2 h | C-13, C-20 | Claimed | @mbj1994 |
 
 ---
 
@@ -559,13 +686,20 @@ still genuinely in the future, correctly Blocked on the verdict chain and on the
 feature-complete, respectively. X-05 is the kept-current backup recording itself, distinct from
 X-04's one-time act of running and recording I4.
 
+R-41 and R-42 are recon stories, listed here because they exist as X-03's prerequisites. They
+were added by G-09's review (#397, 2026-11-18): #181's reversed scale ratio, and the service
+never calling the scale-agreement check. Both were named in X-03's notes but had no story.
+
 Full detail in each story file.
 
 | ID | Story | Est | Depends on | State | Owner |
 |---|---|---|---|---|---|
 | [X-01](X/X-01.md) | Integration point I1 | 1 h | C-01, C-02, C-03, C-04, C-05, C-06, C-07, C-09, R-14, R-15, F-05, F-07 | Done | @dalwalyk |
 | [X-02](X/X-02.md) | Integration point I2 | 2 h | C-06, C-07, C-08, R-13, A-01, A-11 | Done | @dalwalyk |
-| [X-03](X/X-03.md) | Integration point I3 | 3 h | I-06, I-07, G-04, G-09, I-05 | Blocked | _unclaimed_ |
+| [R-41](R/R-41.md) | Scale agreement compares the CAD ratio the right way round (#181, D-039) | 2 h | nothing | Done | @TabeenRaoof |
+| [R-42](R/R-42.md) | The service runs the scale-agreement check and returns its result | 3 h | R-41 | Done | @mbj1994 |
+| [R-43](R/R-43.md) | Measure edge loss and test a finer fusion grid | 4 h | R-32, R-33, R-37, R-38 | Done | @dalwalyk |
+| [X-03](X/X-03.md) | Integration point I3 | 3 h | I-06, I-07, G-04, G-09, I-05, R-41, R-42, I-13, I-14, G-12 | Blocked | _unclaimed_ |
 | [X-04](X/X-04.md) | Integration point I4 | 3 h | C-18, X-03 | Blocked | _unclaimed_ |
 | [X-05](X/X-05.md) | Recorded backup demo | 2 h | X-04 | Blocked | _unclaimed_ |
 
@@ -626,6 +760,11 @@ Full detail in each story file.
 | [P-32](P/P-32.md) | The WIP cap counts active stories only (D-064) | — | nothing | Done | @TabeenRaoof |
 | [P-33](P/P-33.md) | Record parking Android device testing until the expo (D-065) | — | nothing | Done | @TabeenRaoof |
 | [P-34](P/P-34.md) | Reconcile the 16 open issues with stories (2026-11-16) | — | nothing | Done | @TabeenRaoof |
+| [P-35](P/P-35.md) | Write up X-03's prerequisites from the 2026-11-19 dry run, and the Nov 27 review | — | nothing | Done | @TabeenRaoof |
+| [P-36](P/P-36.md) | Nov 27 progress review (R6) | 2.5 h | nothing | Done | @TabeenRaoof |
+| [P-37](P/P-37.md) | Write up the final report, the final presentation, and the Dec 2 work | — | nothing | Done | @TabeenRaoof |
+| [P-41](P/P-41.md) | Accuracy review: what ten calipered parts read on `main`, why walls are noisy, and the work it calls for | — | nothing | Done | @TabeenRaoof |
+| [P-42](P/P-42.md) | Write up the accuracy-testing stories from the 2026-11-24 run of `main` | 1.5 h | nothing | Done | @TabeenRaoof |
 
 ---
 

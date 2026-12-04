@@ -18,6 +18,8 @@ const REASON_TEXT: Record<string, string> = {
   sealing_face_not_seen: "The sealing face was not seen in enough usable views.",
   registration_orientation_ambiguous:
     "More than one CAD orientation is plausible for this reconstruction.",
+  registration_off_board:
+    "The CAD could not be fitted with its base on the board, so the part's height could not be checked.",
   observed_deviation_out_of_spec: "A measured, Observed region is outside the order specification.",
   scale_disagreement: "The independent scale sources disagreed.",
 };
@@ -119,7 +121,7 @@ export const REPORT_HTML = `
 
     <section aria-labelledby="report-narrative-title">
       <h2 id="report-narrative-title">Narrative</h2>
-      <p id="report-narrative">AI narrative slot (A-09) — not available yet.</p>
+      <p id="report-narrative">No narrative for this session.</p>
     </section>
 
     <p id="report-status" role="status"></p>
@@ -201,6 +203,11 @@ function renderVerdict(
     note.textContent = `Placement note: ${placementNote}`;
     note.hidden = false;
   }
+
+  // A-09/D-082: a deterministic, code-built summary -- never a model's. The fallback keeps
+  // this meaningful for a session served by an older backend without the field.
+  requireElement(root, "#report-narrative", HTMLElement).textContent =
+    result.narrative ?? "No narrative for this session.";
 }
 
 function renderModelOnly(root: HTMLElement): void {

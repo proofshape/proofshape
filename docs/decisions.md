@@ -270,6 +270,20 @@ invalidates those approvals in the normal way. The exception changes no runtime 
 contract semantics; it only allows the already-reviewed I-10 contract addition to merge as soon
 as the final-head review gates are satisfied.
 
+*Proposed timing exception (2026-11-26, A-15 / PR #431):* @mbj1994 requests an early-boundary
+merge to allow time for public expo deployment and validation before Dec 5. A-15 adds the
+read-only agent-message route in v1.9 and has passed the Gemini-enabled iPhone acceptance
+test on `894e904`. This proposal waives only timing (including the named feature-freeze
+exception) **if both other members explicitly agree**, with both approving the final head
+and required CI green. Until then, Dec 2 remains the merge boundary. It does not authorize
+AWS public wiring or change D-072/O-005; those are separate C-21 decisions.
+
+*Outcome (2026-11-26):* #431 merged as `3ec95d1` on both approvals of `866e0f7` and four
+green CI jobs. Both explicitly accepted the timing exception before merge: [Tabeen's review](https://github.com/proofshape/proofshape/pull/431#pullrequestreview-6078072130)
+and [Dalwalyk's direct agreement](https://github.com/proofshape/proofshape/pull/431#issuecomment-7209096486). The exception is limited to A-15's timing, not public hosting.
+
+*Proposed named M5 feature-freeze / D-031 timing exception (2026-11-28, C-21 deployment safeguards):* @mbj1994 requests permission to implement only the mandatory expo-only controls required by the agreed D-072 amendment before the Dec 2 boundary. Service scope: atomic single active session and single reconstruction, duplicate Finish handling, bounded expiry, finite persistent window/session/attempt/upload/agent budgets, and fail-closed configuration; ingress scope: request/body limits, token expiry/revocation, private buyer routes and bounded model access. Any new busy/limit status or response must be documented in the frozen contract and tested with the capture client. The proposed exception waives only feature-freeze and (if needed) early sprint-boundary timing for this narrow safety work; it requires both other members' explicit agreement before implementation proceeds, both approvals of the final contract-changing head and all CI green before merge. No behavior-changing commits during M7 Dec 3–4. Target code landing by Dec 2, with staged evidence before Dec 5; if this cannot be met, keep Pages fail-closed and use the M2/recording fallback. This proposal is not an approved exception and does not authorize AWS public wiring. #456 interim behavior must be separately agreed; no change to verdict semantics is authorized here.
+
 **D-032 · Contract v1 freezes Tier 1 in full; the verdict is an envelope only.** (2026-09-13)
 `contracts/openapi.yaml` v1 specifies session creation, frame upload, session finish and the
 reconstruction result completely — real stories (R-02, R-04, R-08, R-09, R-10, R-13) already
@@ -498,6 +512,22 @@ check "Planned"); R-05 does not depend on it or stub it out, it only defines the
 takes once that residual exists.
 *Checked against D-028 at write time:* every branch on `origin` was fetched and checked. The
 highest decision anywhere was D-038, so D-039 was the first free number.
+*Amended 2026-11-19 (R-41, #181): the CAD ratio is `1 / (1 + cad_registration_residual)`, not
+`1.0 + cad_registration_residual`.*
+- The text above is left as written. The ratio it gives for the CAD source points the wrong way.
+  Every ratio is meant to estimate the same thing, true printed pitch ÷ nominal pitch, and the
+  caliper ratio does.
+- The reconstruction is scaled assuming the nominal pitch, so a page printed small makes the
+  model come out *large*: model ÷ CAD = nominal ÷ true. The residual is model ÷ CAD − 1, so true
+  ÷ nominal is `1 / (1 + r)`.
+- With `1 + r`, #181's two cases went wrong:
+  - a 98.8% print (caliper 19.76 mm, r = +0.012) was flagged, the sources 2.4% apart;
+  - caliper 20.3 mm with r = +0.015, which contradict each other, showed no gap.
+  Corrected, they are 0.01% apart (not flagged) and 3.0% apart (flagged).
+- The comparison rule, the ~2% threshold and the board-pitch anchor are unchanged.
+- The contract's `ScaleAgreement` exposes only `sources_compared` and `flagged`, not the ratios,
+  so `contracts/openapi.yaml` is unchanged and there is no D-031 round.
+- Agreed by the team through both approvals of PR #401, as R-41's first criterion requires.
 
 **D-040 · `capture/`'s npm project is Vite + vanilla TypeScript + Vitest, local to `capture/`,
 on Node 24.** (2026-09-29)
@@ -1244,6 +1274,45 @@ Re-checked after R-26 merged: D-059 and D-060 are now on `main`, and D-061 is st
 *Agreement:* proposed in I-05's PR, which asks both @mbj1994 and @dalwalyk to agree and merges
 only with both approving.
 
+*Proposed I-13 amendment (2026-11-19, pending final approvals):* use the ratio of capped
+nearest distances from CAD samples to the Observed model surface. The comparison uses the CAD
+samples within the refinement radius under any candidate pose. The first 12 seeds per class at
+σ = 0.3 mm with a 20% Unobserved patch suggested a cutoff of 1.0225. The largest missing-hole
+ratio was 1.018260, and the smallest shifted-hole ratio was 1.026777.
+
+The extended review at the same settings found overlap between the missing-hole and shifted-hole
+classes. At 1.0225, one of 100 missing-hole cases cleared and 16 of 100 shifted-hole cases
+flagged. At 1.025, zero of 100 missing-hole cases cleared and 22 of 100 shifted-hole cases
+flagged. At 1.030, the counts were zero and 34. These are outcomes for the measured seeds.
+
+The valid real captures agree at both proposed cutoffs: g05_00 and golden s-04 clear, and
+golden s-05 stays ambiguous. The tightest real clearance in the review was s-04 at 1.0483,
+about 0.023 above 1.025. The g05_02 capture was upside down and cannot validate the rule.
+I-13 records the ratios and fitness values. Both reviewers confirmed 1.025 on PR #414.
+The team chose it to catch the missed missing-hole case in the measured seeds, accepting six
+additional shifted-hole Rescans. The control's coverage ratio differed by about 0.09 between
+its two reconstructions (1.1256 and 1.2171), while s-04 was stable at 1.0483 and 1.0491.
+A scalene part near the cutoff may still produce a false Rescan on some reconstructions.
+Both other members must approve the amendment on the final head.
+
+*I-15 amendment (2026-11-24):* I-15's model-side support cut (see
+`POSE_SUPPORT_MIN_HEIGHT_CAP_MM` in `registration.py`) removes surface below
+`min(5 mm, ¼ CAD height)` from `refine`. The coverage ratio itself uses the full observed
+surface and full CAD surface, as before, but the refined poses it compares come from the cut
+surface, so the class counts shift:
+
+| Class | Before I-15 (`main`) | After I-15 |
+|---|---|---|
+| Hole missing (should flag) | 100/100 flagged | 99/100 (seed 99 clears at ratio 1.026) |
+| Hole shifted 3 mm (shouldn't) | 22/100 flagged | 28/100 (seeds 3, 21, 28, 30, 50, 75 newly flag) |
+
+Seed 99 is 0.001 above the 1.025 cutoff, the only missing-hole miss. The shifted-hole rise
+(six more false Rescans, the safe direction) is a consequence of the same refinement change.
+The rule, the cutoff and the reason code are unchanged. Seed 99 is pinned as the known clear,
+so a change that moves it is noticed. Seeds 46, 77 and 87, the nearest flagged, are pinned so
+that a change that clears more fails CI. Accepted by @TabeenRaoof on PR #440 (2026-11-24);
+@mbj1994 conditionally accepts, final on approval of the last head.
+
 **D-062 · The heatmap's data travels in the served GLB as numbers, not colours; COLOR_0 keeps
 provenance, and the viewer does the colouring.** (2026-11-09)
 Settles how I-06's per-vertex deviation reaches C-14's viewer. Recorded by P-30, so that I-06, still
@@ -1382,8 +1451,9 @@ cutting it:
 - **Until it runs,** the capture app is tested on an iPhone in Safari only. The manual says so
   (§2), so a supplier knows to use one. X-04 (I4) runs on the iPhone, and adds an Android phone
   only if C-23 has run.
-- **The revisit point.** Before the expo, if time allows. The expo is most likely Fri 2026-12-05
-  (O-006), the day after M7's code freeze (Dec 3–4: "no behavior-changing commits"). So:
+- **The revisit point.** Before the expo, if time allows. The expo is ~~most likely Fri
+  2026-12-05~~ Sat 2026-12-05, confirmed 2026-11-22 (O-006), the day after M7's code freeze
+  (Dec 3–4: "no behavior-changing commits"). So:
   - the check is decided at the Dec 2 boundary at the latest;
   - any fix C-23 finds lands before Dec 4;
   - after the freeze, it can only be recorded.
@@ -1534,6 +1604,22 @@ part.
 *Checked against D-028:* fetched all origin branches on 2026-11-12; D-068 was highest anywhere,
 so D-069 was free.
 
+*Amendment 2026-11-21 (G-12, #407's option 1):* one more ladder part is printed,
+`g05_09_bump_8mm.stl`. `g05_08_bump_4mm.stl` may be printed in the same lab session. The rest
+stay cut.
+*Why:* X-03 names the 4 mm hole shift as its planted defect, and the re-shot capture reads like
+its control at #407's specs (#421). P-41's review found the same under every fusion and
+alignment variant it tried, because the control's own 12 mm hole is bridged over in the
+reconstruction, at +5.1 to +5.6 mm. A top-face bump is judged against the height floor (D-073).
+#407's what-if, which planted the bump into the control's real session, suggested a tolerance
+window where the control Passes and the 8 mm bump Fails. That motivates testing the print. It
+establishes neither a physical result nor a bound. This decision allowed more prints only "unless
+time is left after M6". This one is taken before M6, because X-03 has to run before it.
+*What doesn't change:* the report still states that the hole-shift test has one rung, and what
+that rung measured. Nothing is claimed for the bump until the print is measured (G-12's last
+criterion).
+*Agreement:* the amendment merges with G-12's claim, which needs both other members' approval.
+
 **D-070 · Orders are file-backed, use server-generated Crockford codes, and createOrder is guarded by a server-held buyer key.** (2026-11-15)
 R-34 stores each order under `PROOFSHAPE_ORDERS_DIR` (default
 `proofshape-data/orders`) as `<order_code>/order.json`, with an uploaded CAD beside it as
@@ -1643,6 +1729,133 @@ Re-checked when syncing with `main` before merge: D-070 and D-071 have since mer
 is still held only here.
 *Agreement:* it settles X-04's run mode and C-21's open question, which @mbj1994 holds, so its pull
 request asks both @mbj1994 and @dalwalyk to agree.
+
+*Proposed dated amendment to D-072 (2026-11-27, C-21; both other members must approve
+this PR before it takes effect).* This is an exception for a supervised public expo test
+and the Dec 5 expo only, not a replacement for the M2 Max defense, X-03/X-04 or X-05 path.
+The owner proposes visitors can reach Pages over normal internet without joining the Mac's
+LAN. Keep the existing Lightning conditions for any future Lightning deployment; do not
+assume the outage or credit problem is solved. For the AWS alternative, the four public-host
+conditions become:
+
+1. **Host and release:** one EC2 G4dn T4, one service replica/worker, HTTPS ingress only;
+   port 8000 private. Use the latest agreed main-built GHCR image by immutable digest and
+   record its revision (D-042). Verify TLS, GPU readiness, persistent data and returned HTTPS
+   model URLs. No long-lived paid service or automatic launch on merge.
+2. **Funding and duration:** confirm sufficient AWS credits/budget and owner approval for
+   each bounded run. AWS budgets/alerts do not stop compute. Reuse the existing instance,
+   not a second GPU; no new recurring paid resource without approval. Keep stopped outside
+   the approved window.
+3. **Effective stop guard:** an automatic scheduled EC2 stop or independently verified
+   shutdown timer must be armed for every run, no later than four hours from start
+   (D-042). Verify the scheduler target, IAM scope and successful stop in a bounded test,
+   using instance state and CloudTrail/event evidence; manually stop sooner if done.
+   A configured schedule alone is not proof. A five-hour expo cannot be one continuous
+   five-hour run under this cap: use separately authorized, separately guarded windows,
+   or the M2/recording fallback. No automatic restart. A stopped instance may still incur
+   storage costs; the owner checks billing. An auto-assigned public address may change on
+   stop/start: recheck DNS, HTTPS ingress, model base URL and rebuild Pages for the actual
+   address before each window. No permanent-address purchase is implied.
+4. **O-005 / live gate and enforced usage limits:** both other members must agree to the
+   AWS answers below. The bearer token embedded in Pages is readable, not a user-authentication
+   secret; the buyer key and Gemini key remain server-side. R-34's order gate must reject
+   unknown codes, but a valid order can be reused and one worker alone does not bound queues
+   or spending. Before publication require deployed, tested server/ingress enforcement:
+   - Only staff-created demo orders; at most one active capture/reconstruction session across
+     the deployment and one reconstruction in flight, with no unbounded waiting queue.
+     Reject competing sessions and duplicate Finish requests without starting additional work;
+     release slots on completion or bounded expiry, not simply on client disconnect.
+   - Explicit finite per-window session-creation/attempt and request-rate limits, per-request
+     and per-session upload byte/frame limits, and an aggregate per-window upload/storage
+     budget. Count retries and abandoned sessions; reject over-limit work before accepting
+     uploads or invoking expensive processing. Enforce atomically across clients, not by
+     trusting the browser or a shared order code.
+   - Bound Gemini requests and token usage per session and per window (including retries);
+     disable the optional paid agent path if those bounds cannot be enforced, and verify the
+     agreed fallback behavior. EC2's stop guard is not a Gemini spending limit.
+   - The deployment PR must state the actual numeric limits, timeouts and approved budgets
+     (no unlimited defaults), with evidence that normal capture fits and concurrent clients,
+     repeats, oversized/aggregate uploads and exhausted budgets fail closed. Missing or
+     invalid limit configuration must prevent public access; restart must not silently reset
+     a live window's budgets. Supervision is additional, not the enforcement mechanism.
+   - Ingress must enforce an absolute UTC expiration for the scoped window-specific public
+     transport token no later than the earlier of window end or the four-hour stop deadline;
+     reject expired, revoked and missing tokens on protected routes before forwarding, even
+     if Pages is cached. No public access when expiry configuration is missing/invalid.
+     Keep buyer/admin routes private, do not expose provider keys, and bound any browser
+     model-download capability to the approved window as well.
+   - Resolve #456's interim scale-warning serving policy with the team before exposing
+     inspection; neither a flag nor its absence establishes substitution/accuracy.
+     No sensitive CAD/photos; stop on misuse or resource pressure. If any required control
+     cannot be implemented and verified in time, keep Pages fail-closed and use M2/recording.
+
+**Staged authorization and evidence (2026-11-28 revision):**
+
+A. **Before public wiring:** both other members explicitly approve this amendment and it
+   lands on main; agree #456 policy and numeric usage budgets. Keep all four public/O-005
+   flags off. In a separately authorized, bounded, non-public test using staff-controlled
+   access (restricted ingress or private tunnel), prove the immutable main-built release,
+   TLS/HTTPS model URLs, Pages-origin OPTIONS and authenticated/non-authenticated API
+   behavior, live known/unknown-order and buyer-key gates, enforced limits under competing
+   requests and token expiry/revocation. Verify the automatic EC2 stop actually fires using
+   instance state and event evidence; confirm credits, restart/address and the new window's
+   stop/expiry before enabling it. Record these checks and the deployment configuration
+   in the deployment PR. A curl preflight is not a hosted browser acceptance test. Do not
+   set any public flags if a check fails or evidence is missing.
+B. **First hosted acceptance window only:** after A passes, an admin may set the four
+   public/O-005 flags plus actual HTTPS URL/token and deploy Pages for one supervised,
+   authorized test, not general expo use. Record deploy ID and a real Pages/iPhone session:
+   browser CORS/auth, order/session creation, frame upload, agent route or agreed fallback,
+   Finish, reconstruction, GLB download, CAD/report behavior under #456 and navigation.
+   Record failures; do not proceed on a partial pass.
+C. **Rollback and expo gate:** at the end of the acceptance window (or immediately on
+   failure), close ingress/revoke the token first, disable all four public/O-005 flags,
+   remove stale URL/token configuration, rebuild Pages fail-closed and verify the hosted
+   build cannot initiate paid work and stale credentials are rejected. Stop EC2 and verify
+   state/time; record deployment IDs and rollback evidence. Expo access is permitted only
+   after successful B and verified C, with second-member verification and agreement on
+   a separately authorized window; recheck A's current-release/address, funding, controls,
+   armed stop and new token expiry for that window. Repeat C afterward. On any failure use
+   the M2 Max or recording fallback. Keep credentials, order codes, raw captures and
+   sensitive logs out of git.
+
+The 2026-11-25 local-Vite AWS check is feasibility evidence, not authorization, usage-limit
+evidence or hosted acceptance. This amendment takes effect only on both other members'
+approval and merge; until then existing D-072 public-host conditions remain in force.
+
+*Outcome (2026-11-28):* #466 merged as `30ae90d`; Dalwalyk explicitly approved the revised head `69b97bd` in [#466](https://github.com/proofshape/proofshape/pull/466) at 08:36 UTC, and [Tabeen explicitly agreed](https://github.com/proofshape/proofshape/pull/466#issuecomment-7236849005) to the merged text at 08:50 UTC. Both agreements are now recorded; the expo-only amendment is effective. This is not evidence that any usage control, #456 policy, automatic stop or stage A/B/C has passed. Pages remains fail-closed until the agreed deployment gates are satisfied.
+
+*Proposed additional amendment (2026-11-29, #469; not effective until both other
+members explicitly agree and merge):* replace Stage B's one Pages/iPhone session with
+one supervised Pages/iPhone and one Android Chrome session from different networks,
+plus at most two staff sessions, sequential, within the same approved aggregate
+limits and before the Dec 2 behavior-change boundary. All Stage A and C gates,
+M2 defense, freeze and separate expo authorization remain unchanged. Keep Gemini
+agent and sampled VLM enabled under approved finite budgets; fallback is only for
+provider errors or exhaustion, not the planned expo. Tabeen agreed to this scope
+and the proposed numeric maximums on #469 (2026-11-30 05:12 UTC); Dalwalyk's
+2026-11-30 04:57 UTC review explicitly did not approve the scope
+or budgets. Both agreements remain required.
+
+*Proposed #456 interim decision (2026-11-29, #469; not effective):* suppress only
+the CAD free-scale agreement diagnostic in expo mode, leaving D-007/D-039,
+registration, observed verdicts and M2 behavior unchanged elsewhere. Tabeen
+agreed in his 05:12 UTC review on 2026-11-30, citing 7/10 correct parts flagged;
+Dalwalyk requires explicit agreement first. Until both agree and the decision
+lands, retain the diagnostic. #456 remains open. No absence of a diagnostic
+establishes accuracy. Add an expo-only omission test if the policy is approved.
+
+*Outcome (2026-11-30 UTC):* [Tabeen's review of #469](https://github.com/proofshape/proofshape/pull/469)
+at 05:12 UTC and [Dalwalyk's explicit agreement](https://github.com/proofshape/proofshape/pull/469)
+at 06:41 UTC settle all three proposals: the runbook's finite usage maximums (with
+both Gemini lanes enabled), the expo-only #456 diagnostic omission, and the expanded
+supervised Stage B scope. The limits remain hard caps, not measured capacity or
+permission to spend. #469 merged as `7cd8b44` on both code approvals; this follow-up
+records and implements the separately agreed policy. On merge of this follow-up,
+the Stage B amendment and narrow omission take effect. No public access before
+Stage A, no general expo access before verified B/C and separate authorization.
+#456 stays open for the measured reliability fix; D-084, registration and all
+verdict rules remain unchanged.
 
 ---
 
@@ -1799,6 +2012,29 @@ reference.
 `recon/R-38-per-frame-rejection`, unmerged) was highest anywhere, so D-076 was free.
 
 ---
+
+**D-074 · C-17 order sheets use landscape A4, embed the D-034 board at 1:1, and put per-order marks in a right-side panel.** (2026-11-16)
+The browser-generated sheet is 297 × 210 mm (A4 landscape). The existing 200 × 150 mm
+`fixtures/charuco_board.pdf` page is embedded unchanged at physical 1:1 with its lower-left
+corner at x=5 mm, y=30 mm. That keeps the 160 × 120 mm calibration pattern exactly the size D-034
+and R-02/R-03 expect. The browser copy is accepted only when its SHA-256 is
+`1b64d0328a7551da20fee6ccf5c6edacd5f48858be4004dffb093a60c9c9a354`.
+
+The per-order panel begins at x=212 mm, clear of both the board page and the A4 edge. It contains:
+the printed order code; a 52 × 52 mm QR code encoding **only that order code**; a **Board +X**
+arrow pointing left-to-right, parallel to the board's square columns; and the explicit instruction
+**Print at Scale: 100%**. The QR is context/binding for the printed sheet only; C-17 does not add
+QR reading or service-side sheet/session verification.
+
+*Why A4:* C-17's source board page is 200 × 150 mm. A4 landscape leaves enough width for a
+separate per-order panel without scaling or redrawing the board, while keeping a clean measurable
+paper outline for the scale-integrity checks in D-034/manual §3. The generator stays entirely in
+`capture/`, so printing works without a GPU endpoint once an order code exists.
+*Libraries:* `pdf-lib@1.17.1` embeds the existing PDF page and writes the added marks;
+`qr@0.7.2` supplies a zero-dependency QR matrix that C-17 draws as PDF vector rectangles.
+*Checked against D-028:* D-072 was held by PR #340 and D-073 by PR #348 when this number was
+chosen. An open-PR/code search on 2026-11-16 found no D-074, and current `main` still has no
+D-074 before this close-out.
 
 **D-075 · R-38: R-23's alignment solve now rejects per-frame outliers; the residual gate is
 8.0 mm, measured against all 11 real captures available.** (2026-11-16)
@@ -2169,6 +2405,337 @@ identical-output comparison (PR #384).
 
 ---
 
+**D-081 · A-09's report-narrative generator independently pins Gemini Flash-Lite, and builds
+only the generator, not the contract wiring.** (2026-11-18)
+`recon/report_narrative.py` pins `gemini-3.5-flash-lite` as its own `MODEL` constant, following
+A-01/A-03/A-13's own precedent (D-055, D-067, D-068): a stable Developer API snapshot, never
+`-latest`, named independently rather than importing another story's constant, even though all
+four currently agree on the same snapshot. On an invalid, blocked, timed-out or failed reply --
+or a reply containing an invented tolerance/accuracy/sigma figure, checked by the generator
+itself rather than trusted from the prompt alone -- it falls back to a deterministic templated
+paragraph built from the same `VerdictResult` fields, distinguished from a real model narrative
+only by `NarrativeResult.source`/`reason`. This story is split into two pull requests: this one
+builds the generator and its tests only; a second, separate pull request will add the actual
+`contracts/openapi.yaml` field, the `recon.service` wiring, and the frontend render, raised as
+its own explicit D-031 request.
+*Why:* `VerdictResult`'s only `x-proofshape-extends-at` marker (D-032) is scoped to the tolerance
+table/`k`/`σ_floor`, not narrative text, so serving this narrative at all is a genuine contract
+change needing both other members' approval at a sprint boundary (D-031) -- not something to fold
+unilaterally into the story that also builds the generator. Splitting lets the generator (which
+touches no frozen file) merge now under the ordinary one-approval rule, while the contract
+change is raised properly and on its own. A narrative is never simply withheld on failure (unlike
+A-01/A-03's checked/unchecked results) because the report's slot must always show something; the
+in-code figure check exists because a system-instruction request is not proof the model complied,
+and a quiet wrong number in a report is worse than a loud refusal (AGENTS.md's "no silent
+failures").
+*Conditions:* A-09's own acceptance criteria ("lands exactly in C-15's reserved slot") are not met
+by this pull request alone -- the story's `State` stays `Claimed` until the second pull request
+lands the wiring.
+*Checked against D-028:* fetched all origin branches on 2026-11-18; D-080 (held by `main` and
+several other branches) was highest anywhere, so D-081 was free.
+
+---
+
+**D-082 · A-09 v1 serves the deterministic template narrative only; the LLM path is kept as
+tested groundwork, not served.** (2026-11-18)
+Four rounds of review on PR #387 grew `recon/report_narrative.py`'s safety checks against a
+model's free-text explanation: a per-verdict word ban (round 1), figure-check holes closed
+(round 1), a direction-phrase gap closed (round 2), a full redesign to a deterministic-
+verdict-first structure with a verdict-independent outcome ban (round 3), then a structural
+groundedness requirement plus sanitizing buyer-controlled region names/reason codes in the
+*deterministic* path too (round 4). Round 5, both `@TabeenRaoof` and `@mbj1994` independently:
+ordinary words with no figure and no banned term ("looks perfect", "is unacceptable", "is OK",
+"is within limits") still passed a grounded, vocabulary-banned explanation, and negated/prefixed
+forms ("**un**acceptable", "**non**conforming") structurally cannot be caught by a word-boundary
+ban at all. Both concluded independently that no lexical filter over free prose can guarantee
+AGENTS.md's hard rule ("a model's guess must never approve or condemn a component") for an
+open-ended explanation sentence. `generate_narrative` (the actual entry point a later PR wires
+into `recon.service`) therefore calls only `template_narrative` -- no model, no key, no network
+call, and no parameter through which one could be supplied. `generate_llm_narrative`,
+`GeminiNarrator`, and every guard built across all four rounds remain in the module, fully
+exercised by `tests/test_report_narrative.py` (81 tests), as groundwork for a follow-up story.
+*Why:* proposal §7.5 already says "Templated text; an LLM narrative is a Tier 3 add-on" -- v1
+serving the templated half only is not a retreat from the proposal, it is what the proposal
+itself describes as the floor. Three options were on the table (`@TabeenRaoof`, PR #387): (A)
+template-only for v1, keeping the generator as groundwork; (B) a follow-up story that constrains
+the model to *selecting* evidence (which regions/reason codes, in what order) from a fixed set,
+with Python rendering every word a reader sees, so no model output can state an outcome by
+construction; (C) keep free prose and record the residual risk as accepted. (C) was rejected --
+AGENTS.md says not to weaken the hard rule "for convenience," and shipping a narrative that
+cannot be guaranteed safe is exactly that. (A) now, with (B) as a real follow-up if there is
+time, keeps the generative component's groundwork rather than discarding it, while not serving
+anything the hard rule cannot back.
+*Conditions:* this governs only what `generate_narrative`/v1 serves. If a later story implements
+(B) and it is reviewed and found to close the gap by construction, this decision's "template
+only" scope is what that story's own review should revisit, not silently expand past.
+*Checked against D-028:* fetched all origin branches on 2026-11-18; D-081 (held by this same
+branch) was highest anywhere, so D-082 was free.
+
+---
+
+**D-083 · The sheet and card reference tiers are cut; the board is the only reference this
+project ships with.** (2026-11-18)
+This is bigger than G-10 (its measurement story) not getting done. Proposal §6.1, under "Core
+pipeline (Tier 1)," commits to three reference tiers, auto-detected: the ChArUco board, a blank
+A4/Letter sheet classified by aspect ratio, and a credit card by its ISO/IEC 7810 dimensions.
+The Tier 2 feature list separately names a "blank-sheet fallback reference with wider error
+bars," M5 (Fri Nov 13, already past) names "sheet and card tiers" as a feature-complete item,
+and the risk table's stated mitigation for "board detection flaky in the field" is exactly
+"sheet and card fallbacks." None of that was built, and no story anywhere was ever scoped to
+build it (G-10 only measures σ_floor for tiers that already detect — it was never the detection
+work itself). Concretely, today: **the board is the only reference tier that exists.** If a
+session's board can't be detected, there is no fallback — that session simply has no
+dimensional claims (D-003's honest-refusal path), not a session on a sheet or card with wider
+error bars as the proposal describes.
+
+Both are markerless by design (glossary: "a blank sheet," "a credit card" — unlike the board's
+printed ChArUco pattern), so `recon/board_pose.py`'s `make_board()` and every scale-fixing path
+built on it (R-02/R-04) cannot see either one; there is no generic known-rectangle detector
+anywhere in `recon/`. `recon/service.py:603` confirms this in the live system:
+`reference_tier_used` is hardcoded to `"charuco_board"`, never detected or selected — no
+buyer-facing path can reach a sheet or card tier today, even though the contract
+(`contracts/openapi.yaml`) reserves `blank_sheet`/`credit_card` as enum values for forward
+compatibility. The sprint plan scheduled the detection capability as its own S5 block ("Sheet
+and card tiers," 12 days, ending 2026-11-14); it was never built. `stories/README.md`'s working
+agreement 4 says anything open past the M5 boundary gets decided, "carried or cut," "never
+silently rolled forward."
+
+*Why:* the detection work (contour-based rectangle detection against a known physical size,
+classified by aspect ratio for the sheet) is real, new scope, not in any existing story's
+estimate. It is past its own M5 deadline, and nothing in the backlog depends on it — no
+`Blocked` story names G-10. Building it now would be new Tier-1 feature work this close to Dec
+2, for a fallback nothing currently reachable needs. **This cut sits outside the sprint plan's
+own §10 cut order** (visual hole filling → … → LLM report narrative never mentions it), so it
+is not a cut the plan already anticipated — it must be declared in the final report and the
+defense, not discovered there. A session with an undetectable board failing outright, with no
+sheet/card fallback, is a real capability gap against the proposal, not a cosmetic one.
+
+*Conditions:* this governs the sheet and card reference tiers only, not the board reference
+(G-04, Done) or anything else in the ground-truth lane. If a future need for multi-tier
+reference support arises, it needs a new detection story first (scoped separately from G-10's
+measurement), and that story should re-open this decision rather than silently reviving G-10 as
+written.
+
+*Checked against D-028:* fetched all origin branches on 2026-11-18; D-082 (held by `main`) was
+highest anywhere, so D-083 was free.
+
+---
+
+**D-084 · A-02: an `unchecked` A-01 result blocks a Pass, the same as a failed VLM semantic
+check — a named trade-off against live-demo availability, not an overlooked one.** (2026-11-19)
+`recon/vlm_veto.py`'s `apply_vlm_veto` reads A-01's already-recorded `<session>/vlm_checks.json`
+and combines it with `inspection.verdict.compute_verdict`'s own result, in `recon/service.py`'s
+`get_verdict`, right before the existing `verdict_result_with_narrative(...)` return. It treats
+every one of A-01's sampled frames (`recon.vlm_check.sampled_indices` — frame 0, every fifth
+index, the final frame) the same way: a `checked` frame with `screen_photo`, `hands_occluding`,
+`lighting_adequate is False`, or `same_part is False` (non-reference frames only) downgrades the
+verdict to at least `Rescan`, named by its own `vlm_*_frame_<index>` reason code; an `unchecked`
+frame (any reason — `missing_api_key`, `api_timeout`, a blocked or malformed reply, …) does
+exactly the same, named `vlm_unchecked_frame_<index>_<reason>`. The combination reuses
+`compute_verdict`'s own `{"Pass": 0, "Rescan": 1, "Fail": 2}` rank, via `max(...)`: a veto can
+raise a `Pass` to `Rescan` but never raises a `Rescan` to `Fail`, and never touches an already-
+`Fail` result — AGENTS.md's hard rule is that a model's guess must never approve or condemn a
+component, so a VLM semantic flag can only ever ask for another look.
+*Why:* proposal §6.5's own wording is "no session reaches Pass until every sampled frame **has
+passed**" — an unchecked frame has not passed, so the literal reading blocks it too, not only an
+explicit `screen_photo`/`hands_occluding` failure. `recon/README.md` and this story's own file
+both refused to let this be invented silently. The alternative — treating `unchecked` leniently,
+as if it were a clean check — was rejected because it would let an outage silently mask exactly
+the kind of defect (wrong part, a screen photo) this story exists to catch; this project's
+recent precedent (A-09/D-082) is to prefer the safer outcome when a check cannot be run, not the
+more convenient one.
+*The cost is measured, not hypothetical (review, @TabeenRaoof, PR #396):* of 11 completed real
+phone sessions on the demo host (R-36/R-39's own runs), **9 have every sampled frame
+`unchecked: missing_api_key`**, including `sess_8fdecd4b3a02` — R-36's own `s-04` demo-host run
+(42 s, edges 0.95–1.04, the clean result R-36 recorded). Under this decision, that session's
+verdict is `Rescan`, not `Pass`, through the real `getVerdict` path, unless it is re-run with a
+working `GEMINI_API_KEY` configured. `queue_full` (`MAX_PENDING = 16`, shared across every
+session's checks including A-14's), `api_timeout`, and free-tier `api_error` (e.g. a 429) can
+all produce the same outcome without any outage at all. This decision does not soften the
+policy in light of that cost — proposal §6.5 is unambiguous — but two consequences follow
+directly and need the team's action, not silent discovery at the demo: (1) the R-36 runbook
+(#371) needs a stated key requirement and a pre-demo check that at least one sampled frame comes
+back `checked`, not just that reconstruction succeeds; (2) X-03's "clean part → Pass" exercise,
+run through the real `getVerdict` path, now needs a live Gemini call against golden frames, so
+the team needs to agree that sending those frames to Gemini for that check is acceptable, or
+X-03 cannot demonstrate a `Pass` through the real service at all.
+*A `Fail` stands even under a `screen_photo`/wrong-part flag — a real choice, not the only
+hard-rule-compliant one (review, @TabeenRaoof, PR #396):* the flag casts some doubt on whether
+the measured geometry is even this supplier's real part, and *overriding* `Fail` to `Rescan`
+specifically for those two flags would also be hard-rule-compliant (it approves nothing either).
+This decision keeps `Fail` standing, so the module's one rule — a veto only ever raises rank,
+never lowers it — stays uniform across every flag rather than special-casing two of them, and
+because a geometric `Fail` already requires an Observed, measured deviation past tolerance
+(`inspection.verdict`'s own rule): the VLM's doubt is about the photographed session, not a claim
+that the measurement itself is fabricated. Recorded as an open option, not a closed one, if the
+team weighs it differently.
+*Scope, stated rather than silently narrowed:* this covers only A-01's *sampled* frames — an
+unsampled bad frame (R-36/#354: a screen photo on frame 6 of a 15-frame session, outside the
+sampled set `[0, 5, 10, 14]`) is still missed, a known limitation of sampled rather than
+all-frame supervision (`recon/README.md`), not something this decision changes. **Confirmed on
+review (@TabeenRaoof, PR #396), from the sessions' own already-recorded `vlm_checks.json`** (on
+their Mac, outside this repo): `sess_fb1b028da4cd`'s sampled frame 5 (`screen_photo: true`)
+correctly produces `vlm_screen_photo_frame_5` under this policy; `sess_1a215dae88d7`'s screen
+photo on unsampled frame 6 is, as expected, missed entirely.
+*Resolved: a vetoed frame does not need to be kept out of the reconstruction, on the evidence
+measured by `@TabeenRaoof` (re-run on `f40dddb`, recorded in #403).* `run_session` keeps
+scheduling VLM checks and starting reconstruction without waiting for them, **unchanged, on
+measured evidence rather than left open**: re-running both sessions' raw frames on current
+`main` (R-38/D-075 included, Gemini key unset) found R-38's outlier rejection drops
+`sess_1a215dae88d7`'s unsampled frame 6 from the fused mesh but keeps `sess_fb1b028da4cd`'s
+sampled frame 5. (R-36's own figures were right as given — `sess_1a215dae88d7` reads 1.345,
+`sess_fb1b028da4cd` 1.286, clean `sess_8fdecd4b3a02` 0.961 — an uncertainty about which figure
+belonged to which session was this story's own, not R-36's.) **On `sess_1a215dae88d7` only, the
+screen frame wasn't the cause — and only up to a point** (correction, @TabeenRaoof, PR #403
+review): dropping frame 6 barely moved the *old* tool's reading (1.345 → 1.352), and the
+*current* `cad_size_check.py` (changed by R-37, after these numbers were first recorded) reads
+the saved output and the fresh re-run as 0.916/0.917 either way — level with clean — but reading
+1.756 with the frame **removed from the input entirely**, a failed measurement with 6.9×/8.2×
+impossible long edges. **On `sess_fb1b028da4cd`, whether the screen frame was the cause can't be
+isolated at all**: R-38 never rejects its frame 5, so there is no before/after-rejection
+comparison, and the *old* tool fails outright if frame 5 is removed from the input by hand.
+Height stayed reliable throughout (0.947–0.952) in every variant, and neither session shows a
+measured benefit to keeping the frame out. **This justifies not adding the wait, on two sessions
+of one part from one phone — it does not prove a screen frame can never matter**, stated as the
+actual strength of the evidence rather than oversold. A real, separate problem surfaced during
+this measurement and is not this decision's to fix: the edge-ratio reading itself shifted by
+0.1–0.4 between tool versions and by up to 0.8 when a frame was removed, and gave impossible
+long-edge readings (4.8–8.2×) on some runs — a `cad_size_check.py` reliability bug, which
+`@TabeenRaoof` is filing as its own issue separately (see `stories/A/A-02.md`).
+*Also recorded, a judgment call open to correction on review:* the contract's `vlm_veto`
+`ErrorDetail.code` (reserved since A-11 freed it from its malformed-upload borrow, D-056) is
+*not* used by this story. `docs/manual.md` lists it under "not produced yet," and the closest
+precedent in this codebase — I-10's Unverifiable-at-intake, also "the session is rejected" in
+plain language — is delivered as an ordinary `200 VerdictResult` value, never a distinct HTTP
+error; `recon/README.md` itself describes A-02's effect as turning a session's verdict into
+"Rescan," a value, not an error code. This story follows that precedent: the veto's outcome is
+`verdict: "Rescan"` in the normal response, with descriptive `reason_codes` (already an
+unconstrained string array — no contract change needed). `vlm_veto` the error code stays
+reserved and unused, exactly as before this story. `@TabeenRaoof` agreed with this reading on
+review.
+*Conditions:* a missing `vlm_checks.json` (should not occur — `VlmSupervisor.join` writes it
+unconditionally) is treated as its own veto (`vlm_checks_missing`), never as a clean session,
+rather than 500ing the endpoint (review, @TabeenRaoof, PR #396).
+*Checked against D-028:* fetched all origin branches on 2026-11-19; D-083 (held by
+`main`, merged) was highest anywhere, so D-084 was free.
+
+---
+
+**D-085 · G-11's lost slicer files are an accepted, permanent gap in its print record; the
+story closes without them.** (2026-11-19)
+G-11's first criterion asks for its glossy, dark and thin parts printed "on G-01's recorded
+printer and settings". The three parts exist and were photographed, measured and run through the
+pipeline. But their sliced `.3mf` files weren't kept (owner, 2026-11-18), so the printer, the
+process settings and the glossy part's silk filament preset can't be read from a file, as they
+can for G-01 and G-05. Drive's `print-files/g-11` holds only two model-only `.3mf` files, which
+are copies of the committed STLs. @mbj1994's review on #392 asked for either the missing evidence
+or an explicit decision that the gap is accepted.
+
+*Why accept it rather than reprint:* a reprint would carry a print record for a new part, not for
+the parts that were photographed and run. Every G-11 result (Drive photos, the hash-locked
+manifest, the caliper file, the reconstruction and VLM runs) would then have to be redone to
+describe the new part. What the print record is for is still shown another way. The caliper
+readings put the glossy and dark parts within 0.03 mm of the grey `g02_04` control's height
+(+0.02 and −0.03 mm). Their edges read 25.87 and 25.89 mm, against the control's five at
+25.88–26.02 mm: the dark part's is inside that range, and the glossy part's is 0.01 mm below it.
+Each result is judged against the printed part's measured size rather than an assumed one. That
+comparison is one print per finish, not a claim about the finishes in general. What stays
+unknown is which settings produced those sizes. G-11 doesn't claim them.
+
+*Conditions:* this covers G-11's three parts only. It doesn't relax G-01's printer-and-settings
+requirement for any other story. G-02's own lost sliced files are recorded in G-02, which is
+already Done, and aren't decided here. Any future print for a ground-truth story keeps its sliced
+`.3mf` on Drive's `print-files/`.
+
+*Checked against D-028:* fetched all origin branches on 2026-11-19; D-084 (held by
+`generative-ai/A-02-vlm-veto`) was highest anywhere, so D-085 was free.
+
+---
+
+**D-086 · I-14 uses the CAD's actual outer top-view outline, with no added xy margin, as the deviation-eligibility boundary.** (2026-11-19; amended on review 2026-11-20; amended 2026-11-28: 2 mm, G-13)
+I-06 originally measured every Observed vertex inside a CAD-local **axis-aligned bounding box plus
+10 mm**. The real-session review shows two separate problems with that rule. First, the broad
+ring admits reconstruction flare: on the 2026-11-20 rerun, the proposed narrow-box gate excluded
+497/1,331 measured vertices on `g05_00` (37%), 468/1,602 on s-04 (29%), and 490/2,247 on
+s-05 (22%). Those excluded vertices were mostly positive extra material, with median/p95 signed
+deviation +2.25/+7.44 mm on `g05_00`, +1.50/+6.67 mm on s-04 and +0.68/+4.05 mm on s-05.
+Their median contributing-frame counts were 7, 10 and 10 respectively. This is consistent with
+reconstruction smear rather than the physical print: G-05's calipered wall dimensions are within
+0.09 mm of nominal in the recorded means.
+
+Second, **a bounding box is not the CAD outline**. Under the 0.1 mm box experiment, 41 of
+`g05_00`'s 43 remaining vertices above 4.2 mm were inside the box but over empty CAD space in
+the designed 16 × 11 mm corner notch, and s-04 still had measured vertices outside its triangular
+outline. I-14 therefore gates against the CAD's actual **outer silhouette in CAD-local xy**.
+Concave outer features such as the G-05 notch are excluded. Interior through-holes are deliberately
+*not* cut out of this eligibility region: a reconstructed bridge, shifted wall or other hole
+geometry must remain measurable for X-03.
+
+The added margin is **0 mm**. The earlier 0.1 mm proposal is withdrawn. Its 0.09 mm source measured
+the *printed part*, not reconstruction scatter, and the first rerun showed that a narrow gate drops
+outward wall noise while retaining inward noise. **That truncation bias remains under the final
+0 mm rule, slightly stronger; withdrawing 0.1 mm does not remove it.** On the final-rule rerun,
+mid-height wall medians moved `g05_00` +0.89 → **−0.78 mm**, s-04 −0.08 →
+**−0.78 mm**, and s-05 −1.34 → **−2.12 mm**. Those retained inward wall readings drive the
+non-critical Fail values −4.48 mm on s-04 and −4.80 mm on s-05. Registration RMSE is already
+around 1.3–2.0 mm and prior G-11 wall-point spread is 4–5 mm, so no positive margin in the tested
+range cleanly separates ordinary wall scatter from the multi-millimetre flare; widening the margin
+would admit the flare again. The team accepts this as an explicit measurement limitation, not as
+evidence that the retained wall values are unbiased.
+
+**Consequence accepted for review:** an outward local side-wall oversize beyond the CAD's outer
+outline is unmeasured (`_DEVIATION_MEASURED = 0`) and therefore cannot itself Fail under I-06.
+There is currently **no separate check that replaces that local deviation claim**; R-42 is a global
+scale-agreement check and does not detect one proud wall. This is a known conservative limitation,
+not silently delegated to R-16/R-42. The team must agree to this trade-off by approving this
+decision before I-14 merges. Geometry outside the outline is grey/not checked, never Pass evidence
+(D-005/D-062).
+
+The final 0 mm outer-outline rerun on `c677991` measured `g05_00` 668/1,331 vertices,
+s-04 955/1,602 and s-05 1,711/2,247, with **zero measured vertices outside the outline**.
+Top-face |deviation| p95 was essentially unchanged on those valid controls (2.50 → 2.54 mm,
+0.78 → 0.74 mm and 1.54 → 1.57 mm respectively). Under the critical 3.7 spec,
+`g05_00` moved Fail 12.85 → Rescan (`hole_in_plane_high_sigma`), s-04 Fail 10.25 → Rescan,
+and s-05 remained Rescan. Under the non-critical 0.5 spec, `g05_00` still Fails +5.58 mm,
+mostly from fusion bridging the through-hole top, while s-04 and s-05 Fail −4.48/−4.80 mm from
+the retained inward wall bias described above.
+
+The 2026-11-20 rerun also invalidated `g05_02` as ground-truth evidence for I-14/X-03: its saved
+capture has the printed plate top-face-down, producing a mirror image that no rigid rotation can
+match. Its apparent top-face p95 signal therefore comes from a wrong pose. The session may be kept
+as a debugging record, but it is excluded from acceptance evidence until the part is photographed
+right-side up again.
+
+*Implementation:* the outer outline is derived from the watertight CAD's orthographic +z silhouette.
+Outer loops are retained; oppositely wound interior loops (through-holes) are ignored for
+eligibility. If the same projected xy segment appears at different feature heights with opposite
+windings, it is an internal step/pocket/boss/cavity boundary and is suppressed rather than treated
+as an outline error. This is regression-tested over every committed reference CAD. The model
+vertices are transformed into CAD-local coordinates before this test, so part yaw cannot inflate
+the eligible region.
+*Why not the other forks:* a near-board height band adds a second shape threshold and still trusts
+higher flare; fixing fusion/segmentation is the larger source-level change and does not fit this
+story's pre-freeze scope.
+*Checked against D-028:* D-086 is still unmerged and belongs to this PR, so this review amends it
+rather than allocating a second D-number.
+
+**Amendment (2026-11-28, G-13):** the outline margin is raised from **0 mm to 2 mm**. G-13's
+measurement on 10 calipered parts (PR #464) showed that the 0 mm rule leaves outward wall error
+unmeasurable — every part's wall deviation median is negative, confirming the one-sided
+truncation bias noted above. At 2 mm: (1) verdicts on all 10 good parts are unchanged at every
+tolerance; (2) outward wall error of up to 2 mm becomes Fail-capable; (3) g05_02 against the
+control CAD Fails up to 2.0 mm instead of 1.0 mm. The vertices the margin adds lie outside the
+CAD outline by construction and their deviation is positive; readings beyond +2 mm remain
+unmeasured. D-086's concern that flare within 2 mm of the outline may look like wall scatter is
+not settled by this record (the stray test cannot fire at these margins); what the record does
+show is that no good part's verdict changes. The D-073 and D-078 floors are unchanged: the
+pooled 95% floors (4.6 mm in-plane at 2 mm margin, 0.1 mm out-of-plane) are below the current
+constants, and the three per-part shortfalls are registration-error-driven, not scatter. The
+approvals of #465 record both members' agreement.
+
+
+---
+
 ## Open — not yet decided
 
 **O-001 · Does the reconstruction backbone count toward the generative-AI requirement?**
@@ -2180,6 +2747,10 @@ December 7 to 18 came from an earlier draft where it was explicitly provisional 
 a different course's calendar. It has since hardened into the milestone table, the sprint plan
 and the horizontal axis of both Gantt charts without ever being verified against SFBU's academic
 calendar. Confirm it before the schedule is treated as fixed.
+*Update 2026-11-20 (P-36):* the final presentation is most likely on **Fri 2026-12-11**, R7's
+slot, as given by @TabeenRaoof on 2026-11-20. That is still the team's working assumption, not a
+confirmed date, so this stays open. The same report says there is no presentation on Nov 27
+(R6), so the final presentation is the only one left.
 
 **O-003 · Exact biweekly review dates. — Closed 2026-10-20.**
 ~~Planned for every second Friday from 11 September; re-anchor if the real dates differ.~~
@@ -2188,6 +2759,7 @@ Progress Review 2 on 2 October 2026. The sprint plan is therefore re-anchored to
 Friday from 18 September: 18 Sep, 2 Oct, 16 Oct, 30 Oct, 13 Nov, 27 Nov, 11 Dec. No separate
 written instructor-confirmation message is stored in the repo, Gmail or calendar; the delivered
 class-review artifacts are the evidence used for this closure, and the plan says so explicitly.
+*Note 2026-11-20 (P-36):* 27 Nov (R6) is not held; see O-002.
 
 **O-004 · Whether a formal user study is expected this semester.** An informal one is planned;
 a formal one with IRB approval is future work.
@@ -2201,8 +2773,45 @@ whether a token visible in the client bundle is acceptable at all. Third, the or
 access control: the deployed `app = create_app()` sets no `known_order_codes`, so today any
 non-empty code starts a paid GPU run.
 
-**O-006 · The expo date is unconfirmed: most likely Fri 2026-12-05.** (2026-11-11)
+*Proposed AWS-specific answers (2026-11-27, revised 2026-11-28; D-072 dated amendment,
+pending both other members' approval):*
+- **Preflight:** on Nov 25 the owner observed HTTP 200 for a token-less OPTIONS from
+  `https://proofshape.github.io` requesting POST and authorization/content-type, with
+  wildcard allowed origin, allowed headers/methods; an authenticated GET also returned 200
+  and an unauthenticated request returned 401. HTTPS ingress forwarded OPTIONS without
+  bearer authentication while requiring it on normal API requests. Repeat on the current
+  image/address via restricted staff testing with all public flags off (D-072 stage A).
+  Confirm actual browser behavior only in the bounded stage B hosted acceptance window,
+  after A passes. These observations do not answer the old Lightning proxy question.
+- **Token:** accept a scoped, window-specific public JS transport token only if both
+  reviewers agree and ingress enforces the absolute expiry and revocation specified in
+  D-072. CORS is not security; the wildcard policy is intentional per D-048. Never ship
+  the buyer or Gemini key; staff creates known orders privately. Reject missing, expired
+  and revoked tokens before forwarding protected requests. Revoke at ingress before
+  rebuilding fail-closed; verify old cached bundles cannot start paid work.
+- **Order and usage:** #335 (R-34) merged. Owner observed unknown-order rejection and
+  known-order session 201 on AWS Nov 25. Repeat rejection, known-order creation and
+  unauthorized buyer-route rejection on the current deployed revision. The known-order
+  gate does not bound repeat sessions or resource use. D-072 stage A requires tested
+  server/ingress session, upload, concurrent reconstruction and Gemini usage bounds plus
+  verified automatic EC2 stop before publication; document actual numeric budgets and
+  rejection evidence. No reliance on one worker or supervision alone.
+
+O-005 remains closed to public wiring until agreement/merge and stage A evidence. Stage B
+is the first supervised hosted test, not expo authorization. Successful stage B and verified
+stage C rollback are required before a separately authorized expo window. If any gate fails,
+keep Pages fail-closed and use M2/recording. Lightning-specific behavior remains unverified.
+
+*Outcome (2026-11-28):* both members' explicit agreements and #466 merge are recorded in D-072 above. The AWS policy answers are agreed, not a live preflight result. O-005 remains gated on stage A evidence; the Lightning-specific behavior remains unverified.
+
+**O-006 · The expo date ~~is unconfirmed: most likely Fri 2026-12-05~~. — Closed 2026-11-22.**
+(2026-11-11)
 Recorded as the team's working assumption, given by @TabeenRaoof on 2026-11-11, because nothing in
 the repository named a date. It falls the day after M7's code freeze (Dec 3–4), so what is shown
 at the expo is what is on `main` at the freeze. D-065 times C-23's revisit against it. Confirm it,
 and update this entry and D-065, once the date is known.
+*Closed 2026-11-22 (P-40):* the expo flyer, shared by @TabeenRaoof, gives **Saturday 2026-12-05,
+10:00 AM to 3:00 PM**, at San Francisco Bay University, 161 Mission Falls Lane, Fremont. It's a
+public event with over 40 teams from CS, EE, CE, Business and General Education. The working
+assumption had the right date and the wrong weekday. It is still the day after M7's code freeze,
+so the expo shows what is on `main` at the freeze. D-065's revisit point is marked to match.

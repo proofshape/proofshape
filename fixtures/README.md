@@ -6,8 +6,10 @@ reference calibration assets, never the captured photographs themselves (see `.g
 `AGENTS.md`).
 
 **`charuco_board.pdf`** is the calibration target itself, not captured data — small,
-deterministic, and exactly what R-02/R-03 need to match. Print at 100% scale, never "fit to
-page." Parameters (`DICT_5X5_250`, 8×6 squares, 20 mm/15 mm; generated with calib.io's Legacy
+deterministic, and exactly what R-02/R-03 need to match. C-17 also commits
+`order_sheet_PO-48213-A.pdf`, the deterministic browser-generator sample used by
+`tests/test_order_sheet.py`; its embedded board page must remain at the same 1:1 scale. Print at
+100% scale, never "fit to page." Parameters (`DICT_5X5_250`, 8×6 squares, 20 mm/15 mm; generated with calib.io's Legacy
 box unchecked, which is OpenCV's `setLegacyPattern(True)` layout) are recorded in
 `docs/decisions.md` D-034.
 
@@ -40,6 +42,15 @@ BSD/macOS-native `shasum -a 256` — the documented local dev path is native App
 expected Drive fixture inventory. The per-image `SHA256SUMS.local` generated after download is
 intentionally local because the photographs themselves remain outside git.
 
+**No location in the photos (G-14).** The golden photos were taken with location on, so each
+carried an EXIF GPS block. Version 2 of the manifest is the same photos with that block emptied
+in place by `scripts/strip_capture_gps.py`: no other byte changes, so the frame counts and byte
+totals are the same. `content_sha256` moved, and so did each sample's `drive_folder_id`: the five
+folders were uploaded again on 2026-11-24, into the same root, and the old IDs no longer resolve.
+The pipeline reads the focal length and the orientation from EXIF (`recon/board_pose.py`), which
+is why only the GPS block goes. Run the script on any new capture before it's uploaded. The G-08
+and G-11 photos never had one.
+
 Reference CAD models for `s-04` and `s-05` are committed under `reference_cad/` (both already
 listed in the manifest's `reference_cad` block above). They are the explicit exception to the
 global `*.stl` ignore rule required by F-06; R-22 added `s-05`'s file to let its reconstructed
@@ -61,11 +72,11 @@ own. `stories/G/G-11.md` has the design.
 
 ## G-08 specimen capture
 
-The six G-02 specimens (`g02_01` to `g02_06`) were photographed for G-04's accuracy runs. The
-photos are on the same Google Drive as the golden set, and `specimen_capture_manifest.json`
-describes them in the golden manifest's own format: Drive folder IDs, frame counts, aggregate
-byte counts and a `content_sha256` per sample. Its `reference_cad` block points at each
-specimen's CAD under `reference_cad/`.
+The six G-02 specimens (`g02_01` to `g02_06`) were photographed for G-04's accuracy runs, and G-09
+added G-05's two defect parts. The photos are on the same Google Drive as the golden set, and
+`specimen_capture_manifest.json` describes them in the golden manifest's own format: Drive folder
+IDs, frame counts, aggregate byte counts and a `content_sha256` per sample. Its `reference_cad`
+block points at each part's CAD under `reference_cad/`.
 
 - **Capture:** 25–30 landscape stills each, 2026-11-15, on the same G-06-calipered board sheet
   and table as the golden set, under lighting condition A. iPhone 16 main camera, 5712 × 4284,
@@ -73,6 +84,14 @@ specimen's CAD under `reference_cad/`.
 - **Checks:** the board was posed in every frame by R-02's own detection, and no frame was
   softer than the golden set's softest. One frame taken on the ultra-wide lens was dropped
   before the hashes were computed: a second lens would break the single-camera calibration.
+- **G-09 added G-05's two printed parts** to the same manifest: the control `g05_00` and the
+  4 mm hole shift `g05_02` (D-069), 28 stills each, under the same setup. `g05_00` was shot on
+  2026-11-18. `g05_02` was re-shot on 2026-11-20, because the first set had the plate top face
+  down, a mirror image of the CAD that no rigid pose can match (#407; G-09 has the details).
+  Their `reference_cad` entries point at G-05's STLs. Every frame was posed by R-02, and the
+  softest scored 284 against the golden set's softest of 40. The real downloader fetched both
+  from Drive and verified their hashes. These parts aren't prisms, so G-04's script (which lists
+  `g02_*` by name) doesn't pick them up.
 
 The same script downloads either set; point it at this manifest and give it its own output
 directory:
@@ -114,6 +133,18 @@ G-11's three printed robustness parts were photographed the same way as G-08's s
 GOLDEN_CAPTURE_MANIFEST=fixtures/robustness_capture_manifest.json \
   bash fixtures/download_golden_capture.sh fixtures/data/robustness_capture
 ```
+
+The manifest's `stills` list holds the two single-image controls that A-01's live VLM check and
+A-02's veto testing share. Both are locked by their file's sha256. The downloader fetches
+`captures` only, so these come down by hand, and you check them against the hash.
+
+| Still | File | Where it is |
+|---|---|---|
+| `g11_screen_photo` | `screen_photo.jpeg`, a phone photo of a laptop screen showing s-04's `IMG_4098.jpeg` | Drive `vlm_checks/`, by `drive_file_id` |
+| `g11_wrong_part` | `IMG_4161.jpeg`, the red s-05 part | the golden set's `s-05` sample, so there's no second copy |
+
+`scripts/check_vlm.py` takes them as `--screen-photo` and `--wrong-part`. Any capture folder can
+be the first argument, and the wrong part only has to be a different part from that capture's.
 
 ## Caliper readings
 

@@ -2621,8 +2621,10 @@ C-17 waiting on its physical print/caliper check.
   by name and size.
 - **Reshoot:** the glossy part and the tray were reshot after a pen label turned up on a side
   face the camera saw.
-- **Calipers:** the glossy and dark parts match the grey `g02_04` control within 0.07 mm. The
-  tray's 1.2 mm wall reads 1.10 mm in all ten placements.
+- **Calipers:** the glossy and dark parts' heights are within 0.03 mm of the grey `g02_04`
+  control's. (Corrected on #392: this first said "within 0.07 mm". The glossy part's edge,
+  25.87 mm, is 0.01 mm below the control's 25.88–26.02 range.) The tray's 1.2 mm wall reads
+  1.10 mm in all ten placements.
 
 **Next:** the `.3mf` files, the screen-photo and wrong-part stills, and each part through
 reconstruction.
@@ -2653,3 +2655,541 @@ tab.
 **Next:** R-36's runbook (#371) drops its "don't switch apps" warning and the old 500 text once
 this merges. An abandoned `capturing` session still never expires on the server (#352's second
 point), with no story.
+
+## 2026-11-18 — Sheet and card reference tiers cut; the board is the only reference (D-083)
+
+**Who:** @dalwalyk, prompted by a question about which Ready story has no physical requirement.
+Reviewed by @mbj1994 and @TabeenRaoof (PR #394), who both requested changes on the first pass.
+
+**What changed:** `stories/G/G-10.md` and its index row set to a new state, `Cut` (added to
+`stories/README.md`'s state table, with a note on what a dependent of a Cut story should do).
+`docs/decisions.md` gets D-083. `scripts/check_story_states.py` gained the `KNOWN_STATES` check
+the review found was missing (see below) plus `Cut` in `UNOWNED_STATES`, with new tests. Stale
+forward pointers to "pending G-10" fixed in `docs/glossary.md`, `docs/sprint-plan.md`,
+`stories/I/I-09.md` and `stories/R/R-39.md`.
+
+**Why this came up:** G-10 looked like a normal Ready story (just "take real photos of a sheet
+and a card"), but checking what it actually needs surfaced a gap nobody had named: detecting a
+plain sheet's or a credit card's pose and scale isn't built anywhere. Both are markerless by
+design (unlike the board's printed ChArUco pattern), so R-02/R-04's scale-fixing path can't see
+either one, and the live service hardcodes `reference_tier_used: "charuco_board"`
+(`recon/service.py:603`) — no buyer-facing path can reach a sheet or card tier today, regardless
+of G-10's own measurement work.
+
+**This is bigger than one story, per @TabeenRaoof's review.** Proposal §6.1 commits to all
+three reference tiers under "Core pipeline (Tier 1)," not just G-10's measurement of them; the
+risk table's own mitigation for "board detection flaky in the field" is "sheet and card
+fallbacks." None of that exists. **The board is now the only reference tier this project
+ships with** — a session with an undetectable board simply has no dimensional claims, not a
+fallback onto a sheet or card with wider error bars. That is a real capability gap against the
+proposal, and it sits outside the sprint plan's own §10 cut order, so it needs to be declared at
+the defense, not discovered there. D-083 states this plainly.
+
+**What was checked before cutting it:**
+- No detection code for a generic known-rectangle reference exists anywhere in `recon/`.
+- The sprint plan scheduled that detection capability as its own S5 block (12 days, ending
+  2026-11-14), separate from G-10's measurement step. It was never built, and no story was ever
+  written for it.
+- The proposal's own M5 milestone (Fri Nov 13, already past) names "sheet and card tiers" under
+  its stated rule: "anything not working is cut, not deferred." `stories/README.md`'s working
+  agreement 4 says the same for anything still open past that boundary.
+- No `Blocked` story names G-10 as a dependency — cutting it opens nothing and blocks nothing.
+
+**A real gap in the checker, found independently by both reviewers:** `check_story_states.py`
+had no actual check for whether a state name was valid at all — a comment claimed one existed
+("an unknown state is reported by the state checks, not here") but it didn't. @TabeenRaoof
+proved it by setting both the file and index to `**State:** Cutt` with `**Owner:** @nobody`;
+the script printed "All story states consistent" and exited 0. Fixed with a `KNOWN_STATES` set
+and a real check in `collect_problems`, plus regression tests for Cut + `_unclaimed_` passing,
+Cut + an owner failing, and an unrecognised state failing even when file and index agree (so
+the existing mismatch check never catches it).
+
+**Concluded:** cut, not carried, per D-083. Full rationale and the conditions for revisiting it
+in `docs/decisions.md`.
+
+**Next:** none expected. If multi-tier reference support is ever wanted again, it needs a new
+detection story first, scoped separately from G-10's measurement work.
+
+## 2026-11-18/19 — A-09 Done: report narrative, served as a deterministic template, not an LLM (PR #387, PR #391)
+
+**Who:** @dalwalyk.
+**What changed:** two pull requests, six review rounds across both.
+- **PR #387** built `recon/report_narrative.py`: a narrative generator over `VerdictResult`'s
+  own fields only. Four review rounds (@TabeenRaoof, @mbj1994) each found a real way a model's
+  free-text explanation could still approve/condemn a part contrary to the deterministic
+  verdict — a per-verdict word ban, then a direction-phrase gap, then plain outcome words
+  ("looks perfect", "is unacceptable") that no vocabulary list converges against. **D-082**:
+  `generate_narrative`, the actual v1 entry point, serves the deterministic `template_narrative`
+  only — no model call, no key, no network request, by construction. The LLM path
+  (`generate_llm_narrative`) stays in the module as tested groundwork for a follow-up story that
+  would constrain the model to *selecting* evidence rather than writing prose.
+- **PR #391** wired that template narrative into the contract (`VerdictResult.narrative`,
+  v1.8.0, D-031 — both other members' approval), `recon/service.py` (all three
+  `VerdictResult`-serving sites, including the order-level verdict), and `capture/src/report.ts`'s
+  reserved slot. A sixth review round found the sanitizer that protects buyer-controlled region
+  names/reason codes didn't fire inside snake_case (`part_passed_inspection`), since `_` is a
+  word character — fixed by normalizing a region name's underscores before the check, and, for
+  a reason code, isolating the buyer-controlled portion from I-07/I-09/I-10's own fixed
+  prefixes/suffixes first, so a legitimate code like `observed_deviation_out_of_spec` is never
+  wrongly swallowed.
+**Command / how to reproduce:** `PYTHONPATH=inspect .venv/bin/python -m pytest tests/test_report_narrative.py tests/test_verdict_endpoint.py tests/test_order_store.py -q`; `cd capture && npm test && npm run typecheck`.
+**Result:**
+- 99 tests in `tests/test_report_narrative.py` alone; full suite 1529 Python / 324 TypeScript,
+  all green. `ruff`, `ruff format`, `tsc --noEmit` and `check_story_states.py` clean on both PRs.
+- 3.0 h actual against a 5 h estimate (reconstructed from commit/review timestamps, not measured
+  directly — see the story file's completion record for the breakdown).
+**Concluded:** the report's narrative section is real and shipping, but it is templated text,
+not generative AI, in v1 — five rounds of trying to make free LLM prose safe against AGENTS.md's
+hard rule concluded it can't be, not with a lexical filter. Proposal §7.5 already named the
+templated half as the floor ("an LLM narrative is a Tier 3 add-on"), so this isn't a retreat from
+what was promised.
+**Next:** two questions raised in the story file, not resolved by either PR, for the team at the
+next sync: whether A-09's hours still count toward the generative-AI share given v1 runs no
+model in the served path (alongside O-001's similar open question about the reconstruction
+backbone), and the Tier-1-vs-Tier-3/cut-list contradiction the story has flagged since it was
+claimed. A follow-up story for the constrained/structured-output LLM path (D-082's option B) has
+no story yet.
+
+## 2026-11-18 — G-09 the G-05 control and 4 mm hole shift photographed (built, PR #397)
+
+**Who:** @TabeenRaoof
+**What changed:** `g05_00` and `g05_02` joined `fixtures/specimen_capture_manifest.json`, at
+28 stills each under G-08's setup and on Drive under `g-08`. The manifest's `.sha256` lock was
+regenerated.
+**Command / how to reproduce:** `GOLDEN_CAPTURE_MANIFEST=fixtures/specimen_capture_manifest.json
+bash fixtures/download_golden_capture.sh fixtures/data/specimen_capture`
+**Result:**
+- Every frame is from the main camera, and R-02 posed all 56 (median RMS 2.66 and 2.84 px).
+- The softest frame scored 210, against the golden set's 40.
+- The real downloader fetched both parts and verified both hashes.
+- 2 h actual against 1.5.
+**Concluded:** M4's planted-defect pair is ready for reconstruction.
+**Next:** X-03 (I3) stays Blocked. At @dalwalyk's review, its two unstoried prerequisites became
+stories and dependencies: R-41 (#181's reversed scale ratio, which still needs the team's D-039
+decision) and R-42 (the service calling `check_scale_agreement`).
+
+## 2026-11-19 — R-41 the CAD scale ratio is 1/(1+r), not 1+r (built, PR #401)
+
+**Who:** @TabeenRaoof
+**What changed:** `check_scale_agreement` converts the CAD registration residual r to
+`1 / (1 + r)`, so all three scale sources estimate true printed pitch ÷ nominal (#181). D-039 is
+amended under its original text.
+**Command / how to reproduce:** `PYTHONPATH=inspect python -m pytest tests/test_scale_agreement.py`
+**Result:**
+- #181's false flag (98.8% print) went from 2.43% apart, flagged, to 0.01%.
+- Its missed contradiction (caliper 20.3, r = +0.015) went from 0.0% to 3.02%, flagged.
+- 5 new or rewritten tests fail under the old formula.
+- The full suite passed: 1,533.
+- 1 h actual against 2.
+**Concluded:** the scale check can now be trusted with a CAD residual. Nothing calls it yet.
+**Next:** R-42 (Ready) wires it into the service after registration. X-03 still waits on R-42.
+
+## 2026-11-18 — Print files on Drive: G-01 and G-05 kept; G-02's and G-11's sliced files are gone (G-11)
+
+**Who:** @TabeenRaoof.
+**What changed:**
+- A `print-files/` folder on the golden set's Drive, with one subfolder per story, kept apart
+  from the photo folders. The photo downloader fetches whole folders, so a `.3mf` beside the
+  photos would land in every download.
+- G-01's two cube files and G-05's two sliced files are in it.
+- G-01's story now records its two SHA-256 values, which it never had.
+- G-11 records that its three jobs' sliced files weren't kept, so its printer, process and
+  filament presets can't be read from a file. G-02 records the same for its six specimens.
+**Command / how to reproduce:** each Drive file was downloaded and checked with
+`shasum -a 256` against the owner's local copy.
+**Result:**
+- All four G-01 and G-05 files match their local copies byte for byte.
+- G-05's two match the hashes it recorded on 2026-11-13.
+- The two files in `print-files/g-11` are model-only `.3mf` files with exactly the committed STLs'
+  vertices, so they're copies of the CAD, not a print record.
+**Concluded:** only G-01 and G-05 can show their slicer settings from a file. For G-11's finish
+parts, the evidence is the caliper comparison with the grey control: heights within 0.03 mm,
+from one print per finish. Nothing shows which preset the silk part used.
+**Next:** G-11 still needs the screen-photo and wrong-part stills, the VLM's reading of the
+parts, and the A-01/A-02 cross-references.
+
+## 2026-11-18 — G-11's parts through reconstruction: glossy fine, dark noisier, thin walls lost
+
+**Who:** @TabeenRaoof.
+**What changed:** nothing in code. G-11 records criterion 3's runs: the glossy, dark and
+thin-walled parts and the grey `g02_04` control, each through the service in-process on `main`
+(`d205149`), on the M2 Max.
+**Command / how to reproduce:** a throwaway driver created an order with the CAD, uploaded each
+Drive photo set, finished and polled; then `python -m recon.cad_size_check <artifacts>/reconstruction
+<artifacts>/board_pose --cad fixtures/reference_cad/g02_04_pentagon_r22x25mm.stl`. Outputs are in
+`proofshape-data/g11-runs/` (outside git).
+**Result:**
+- All four completed, metric on the board, with no warnings, in 37–49 s of reconstruction.
+- The control reproduces G-04's numbers (board scale 0.9976, height +0.85 mm against +0.86).
+- Height against calipers: glossy −0.54 mm, dark −1.65 mm.
+- The thin tray's 1.1 mm walls come back as single slabs. The served model loses about 5 mm of
+  their top, since fusion's voxel is 2.0 mm. Its registration fails ("No candidate could be
+  refined").
+- Every solid pentagon is flagged orientation-ambiguous, as a regular pentagon should be.
+**Concluded:** gloss didn't hurt. The dark finish makes the walls noisier and reads the height
+short. Walls thinner than a voxel are outside what the pipeline can measure, and this one also
+breaks registration. The pentagon's symmetry means none of these parts can Pass through I-07.
+**Next:** the VLM run (needs a Gemini key), the stills, the A-01/A-02 cross-references.
+
+## 2026-11-18 — G-11's stills hash-locked; the VLM catches both controls, not the thin tray
+
+**Who:** @TabeenRaoof.
+**What changed:** `fixtures/robustness_capture_manifest.json` gains a `stills` list, made of the
+screen photo (Drive `vlm_checks/`) and the wrong part (golden s-05 `IMG_4161.jpeg`, the same bytes
+A-01 used). Each is locked by sha256, and the manifest's `.sha256` is refreshed. A test in
+`tests/test_download_golden_capture.py` checks the entries. `fixtures/README.md` describes them.
+**Command / how to reproduce:** `scripts/check_vlm.py <capture> --screen-photo screen_photo.jpeg
+--wrong-part IMG_4161.jpeg --api-tier free --billing-account "ProofShape (free tier)"`, on
+`main` `788c256`. It ran once each for s-04 and the three G-11 captures, 44 requests in all.
+The evidence files are in `proofshape-data/g11-runs/vlm/` (outside git).
+**Result:**
+- All 44 requests came back `checked`.
+- s-04 gives the same booleans A-01 recorded, on all 11 results.
+- On every G-11 part, the screen photo is flagged and the wrong part reads `same_part` false.
+- No glossy, dark or thin frame is flagged.
+**Concluded:** both controls work against every finish, and the glossy and dark parts aren't
+falsely flagged. The VLM has no field that could catch the thin tray, whose failure shows up only
+at registration. G-11's four criteria now have written results.
+**Next:** reviews on #392.
+
+## 2026-11-19 — G-11 Done: the lost slicer files accepted as a gap (D-085) (PR #392)
+
+**Who:** @TabeenRaoof.
+**What changed:** D-085 records G-11's lost sliced `.3mf` files as an accepted, permanent gap in
+criterion 1's print record. That answers @mbj1994's review on #392. G-11 is set to Done in the
+story and the index, with its completion record: 7.5 h actual against an estimate of 4.
+**Command / how to reproduce:** `python scripts/check_story_states.py --fix` is clean, so
+there's no cascade, because nothing depends on G-11.
+**Result:** all four criteria have written results. A reprint was not chosen, because its
+record would describe a new part, not the one photographed and run. The calipers put the
+glossy and dark parts within 0.03 mm of the grey control's height.
+**Concluded:** G-11 closes on this PR. This frees one of @TabeenRaoof's two WIP slots (D-064).
+**Next:** @mbj1994's re-review of #392's final commit, then the author merges.
+
+## 2026-11-19 — I-13 real-capture ambiguity measurements (PR #414)
+
+**Who:** @dalwalyk
+**Setup:** Reconstructed the hash-verified G-05 frames used in #407 and golden s-04 and s-05
+through the local service on Apple Silicon with MPS and Gemini disabled. Both G-05 parts were
+registered against the control CAD.
+**Result:** Coverage ratios of 1.217135, 1.046073, 1.049089 and 0.997502 respectively. At the
+proposed cutoff of 1.0225, only s-05 flagged. All 151 registration tests passed with the restored
+RMSE diagnostic assertions.
+
+## 2026-11-19 — I-13 shifted-hole capture correction (PR #414)
+
+**Result:** @TabeenRaoof found that the g05_02 photos show the part upside down. Both replays
+clear ambiguity around a wrong pose, so that capture cannot validate criterion 3.
+The valid control and golden results still match the expected outcomes. The shifted-hole
+check needs a right-side-up recapture.
+
+## 2026-11-20 — G-09's `g05_02` re-photographed right side up; it registers correctly but reads like the control
+
+**Who:** @TabeenRaoof.
+**What changed:** the 2026-11-18 `g05_02` set had the plate top face down: a mirror image of the
+CAD, which no upright registration pose can match (#407). It was re-shot under G-09's setup,
+and `fixtures/specimen_capture_manifest.json`'s `g05_02` entry now points at the new Drive folder
+and hash. Its `.sha256` is regenerated. G-09 records the correction, and its hours go from 2 h to
+2.5 h.
+**Command / how to reproduce:**
+- `python -m recon.board_pose <folder>` for the frame checks;
+- the downloader on a one-entry manifest;
+- the in-process service on `main` `06fcfd2`, then `global_register` + `check_ambiguity`, and
+  I-14's `compute_deviation` + `compute_verdict` at #416's `a820cdb`, with #407's specs.
+  Outputs are in `proofshape-data/g05_02-recapture/` (outside git).
+**Result:**
+- **Frames:** 28/28 posed, RMS 1.95 / 2.62 px, softest 303, main camera only. The downloader
+  verified the hash.
+- **Registration:** the best pose is upright at yaw −0.3° (the control's is −0.9°). I-13's coverage
+  ratio is 1.2734, so it isn't ambiguous.
+- **Top face:** I-14 leaves it unchanged (p95 1.17 mm under `main` and #416).
+- **Verdicts (I-14, ambiguity set aside):** Rescan at critical 3.7 (1.92 mm) and Fail at
+  non-critical 0.5 (5.01 mm). These are the same as the control's: Rescan 2.48 mm and Fail 5.58 mm.
+- **Where the shift should show:** the strip where the part has material and the CAD a hole
+  reads +1.93 mm, against the control's +1.10. The strip where the part has a hole reads −0.66,
+  against −0.50. That's 12–21 vertices each.
+**Concluded:** the capture is fixed, and I-13 and I-14 now check cleanly on it. On this pair of
+captures, with #407's two specs (a 3.7 mm critical and a 0.5 mm non-critical hole), the 4 mm hole
+shift got the same verdicts as its control. That fits #407's cause-1 arithmetic: the shift moves
+a wall by at most 4 mm, and the verdict compares in-plane deviations against D-078's 5.278 mm
+floor. It's one measured pair at two specs, not a resolution limit for every 4 mm in-plane
+defect. On this evidence, X-03's first criterion ("the planted 4 mm hole shift produces Fail")
+isn't met with this part at these specs.
+**Next:** raise X-03's planted-defect choice with the team on #407. Post the `g05_02` rerun on
+#414 and #416.
+
+## 2026-11-19 — P-35 Done: X-03's prerequisites from the dry run, and the Nov 27 review (PR #408, PR #409, PR #410)
+
+**Who:** @TabeenRaoof.
+**What changed:**
+- **The dry run:** X-03's planted-shift scenario ran on `main` (`aeadbc4`), using G-09's photographs and the control's CAD as the order (#407). The G-05 control and the 4 mm hole shift both came back Rescan, on orientation ambiguity alone. With ambiguity set aside, both Fail, the control at 12.85 mm, from the base flare outside the CAD's outline.
+  The shift's photographs were later found to be upside down (#407), so its numbers here are a wrong pose. The re-shot `g05_02` reads like its control: see the 2026-11-20 G-09 entry above.
+- **New stories, all Ready:**
+  - **I-13 (3 h):** I-05 ranks poses by fitness but decides ambiguity on inlier RMSE alone (D-061).
+  - **I-14 (4 h):** I-06's declared 10 mm footprint margin lets the base flare be measured as part.
+  - **P-36 (2.5 h):** the Nov 27 progress review, R6.
+- **X-03** now depends on I-13 and I-14, and its notes record #407's result.
+- **How it merged:** the claim is #408. #409 merged into the claim branch by mistake, seconds after #408 and before GitHub retargeted it, so #410 re-landed the same reviewed head (`e4b060b`) on `main`.
+
+**Command / how to reproduce:** `python3 scripts/check_story_states.py` is clean on `main` (`25ceb54`). The dry run's commands and numbers are in #407.
+**Result:** open estimates go from 30 h to 39.5 h, with 13 days to the Dec 2 boundary. No code changed and no decision was recorded. I-13 and I-14 each take a D-number when they're built.
+**Concluded:** the next step on X-03's first criterion is a decision in I-13 and I-14, not running X-03 again. The base flare is a separate effect from #292 (`s-02`'s board skin), so #292 stays open.
+**Next:** the Dec 2 boundary call takes the suggested order: I-13, I-14, then X-03 once R-42 (#404) merges. P-36's date (Nov 27 is the day after Thanksgiving) is confirmed by Nov 25.
+
+## 2026-11-19 — P-36 closed small: R6 (Nov 27) is not held; the final presentation is most likely Dec 11 (PR #415, PR #417)
+
+**Who:** @TabeenRaoof.
+**What changed:**
+- **The date check:** this was P-36's first criterion. @TabeenRaoof reported on 2026-11-20 that the course has no presentation on Fri Nov 27. The only presentation left is the final presentation, most likely on Fri Dec 11, which is still unconfirmed. Nothing in the repository names either date, so the source is recorded as that report, as O-006 was.
+- **P-36 Done:** it closes on criterion 1. The deck criteria are not applicable, so no deck was built. What the deck was to show is listed in P-36's notes for the final-presentation story, which isn't written yet:
+  - the pre-check (I-09) and Unverifiable (I-10) walkthrough on the real service;
+  - what still doesn't work: #407 / I-13 / I-14, #406, #405.
+- **Other records:**
+  - `docs/sprint-plan.md` and its HTML mirror mark R6 as not held, and R7 / Dec 11 as the likely final presentation.
+  - O-002 gets a dated update and stays open; O-003 gets a one-line note.
+- **How it merged:** the claim is #415, and the close-out #417 (`122fead`).
+
+**Command / how to reproduce:** `python3 scripts/check_story_states.py` is clean on #417's head.
+**Result:** 0.2 h actual against an estimate of 2.5 h, measured from timestamps; the wait for the claim to merge isn't counted. No decision was recorded, so no D-number was taken.
+**Concluded:** this answers P-35's "P-36's date … is confirmed by Nov 25". S6's last week has no review to prepare.
+**Next:** a final-presentation story (S7/S8), carrying P-36's notes (since written as P-39, PR #423), and confirm the Dec 11 date in O-002 when a written source exists.
+
+## 2026-11-20 — P-37 Done: P-38, P-39 and A-15 written; the printed defect stays an option on #407 (PR #422, PR #423)
+
+**Who:** @TabeenRaoof.
+**What changed:**
+- **The backlog check:** each S6–S8 bullet in `docs/sprint-plan.md` §6, and each open issue, was checked against the stories on `main` at `5a86da4`. Four pieces of work had no story: the final report, the final presentation, a printed top-face defect for X-03, and serving the capture agent (#406).
+- **New stories, all Ready:**
+  - **P-38 (10 h):** the final report, S7's gate M7 (Dec 4).
+  - **P-39 (5 h):** the final presentation and demo script, carrying P-36's content.
+  - **A-15 (6 h):** serve the capture agent: the `agent-message` route and C-22's panel. It's required scope, because generative-AI components are never cut (`AGENTS.md`, D-017).
+- **The printed defect** isn't a story. G-12 is posted on #407 as a draft, to file only if the team takes option 1. X-03 gets a dated note pointing to #407.
+- **Corrections at @dalwalyk's review:** the first version wrote A-15 as an option the team could cut, and filed G-12 as `Ready`. Both were fixed before merge, and #406's "record it as cut" option was withdrawn on the issue.
+- **How it merged:** the claim is #422, and the write-up #423 (`607450a`).
+
+**Command / how to reproduce:** `python3 scripts/check_story_states.py` is clean on `main` (`607450a`).
+**Result:** 1 h actual (no estimate made, D-052), owner-confirmed. Open estimates go from 24 h to 45 h, or 48 h if G-12 is filed. No code changed and no decision was recorded, so no D-number was taken.
+**Concluded:** A-15, and G-12 if taken, have to land by Dec 2, and A-15 merges at that boundary only by named exception (D-031). P-38 and P-39 fit S7 and S8's 20 h.
+**Next:** the team decides #407's options on the issue. A-15's exception, how a turn runs, and the agent-against-policy comparison go to the Dec 2 call. Comment on #406 naming A-15.
+
+## 2026-11-20 — R-43 claim merged and initial fusion sweep
+
+**Who:** @dalwalyk
+**What changed:** Claim #424 merged as `553c189`. Replayed saved s-04 and s-05 inputs
+with 2.0, 1.5 and 1.0 mm fusion voxels and fixed 8 mm truncation.
+**Command:** Run the block in `stories/R/R-43.md` with the shared R-32 sessions under
+`R32_ROOT`. It writes to `proofshape-data/r43/shared-sweep.*`. The original local results
+are retained under `proofshape-data/r43/local-sweep/`.
+**Result:** Review reproduced the main trends on the shared R-32 sessions. A separate rerun on
+older local inputs reversed the 1.5 mm coverage trend. The story reports the shared sessions
+as primary and gives the confidence, alignment RMS, and per-wall spread for context.
+**Concluded:** The screening evidence does not support changing the served grid.
+**Next:** Compare paired caliper edge error across mesh stages with the same physical walls.
+
+## 2026-11-21 — P-41 Done: what ten calipered parts read on `main`, a likely cause of the wall error, and the stories it calls for (PR #426, PR #427)
+
+**Who:** @TabeenRaoof. @dalwalyk ran the script a second time, and @dalwalyk and @mbj1994 reviewed.
+**What changed:**
+- **The measurement:** `main` at `607450a` on the ten printed parts with caliper readings, each against its own CAD, one capture per part. The write-up is `docs/accuracy-review-2026-11-20.md`.
+- **What a good part reads:** top-face vertices scatter 0.10 to 0.35 mm about their own median. Wall vertices read 0.1 to 2.1 mm inside the CAD, and single readings reach 5.6 mm. A good part first Passes at 3.7 to 6 mm with ambiguity set aside. Six of the ten are symmetric and flag ambiguous, as D-061 intends.
+- **A likely contributor to the wall error:** after R-23, a photo's own board corners land a median 2.2 mm from where the board says they are. R-30 corrects each photo's height and tilt, and leaves about 1.6 mm in the board plane.
+- **A scratch test, not repo code:** re-anchoring each photo to its own corners took the typical worst reading on a part from 4.3 to 1.9 mm, and seven parts Pass at 3.7 mm against three today. Three parts read worse. The test doesn't measure how much of the served pipeline's wall error comes from this cause.
+- **Surface that isn't the part reaches the CAD pose search:** on six parts, 12 to 44% of the Observed model is surface a few millimetres above the board. With the correction on, the G-05 control came out 180° off with no ambiguity flag.
+- **The script:** `scripts/measure_part_accuracy.py`, with 38 unit tests, reproduces the per-part table and the per-photo corner residuals.
+- **Stories:** R-44 (6 h) and I-15 (5 h) are claimed by @TabeenRaoof (#426). G-13 (5 h) is filed Blocked on both, and unclaimed.
+- **Corrections at review:**
+  - A deviation from a part's own CAD is not reconstruction accuracy. It also holds the print's own departure from nominal and the registration error.
+  - Every photo is accounted for: 284 photos are 281 measured, 1 skipped and 2 rejected.
+  - "Most of the wall error" became "a likely contributor".
+  - I-15's diagnosis was rewritten to follow `registration.py`.
+- **Found after the write-up, and not in it (2026-11-21):** the golden s-04 model is the mirror image of its CAD, and on `main` the CAD sits about 10° off s-05's own walls and about 15° off the hexagon's. Both are scratch results, posted as comments on #426 and #427. I-15 takes them up.
+- **How it merged:** the claim is #426 (`1b48c68`), and the write-up #427 (`7d28c8d`). #427's branch held #426's commits, so updating it from `main` after #426 merged dismissed both approvals. It merged on a fresh approval of an unchanged tree.
+
+**Command / how to reproduce:** section 8 of the write-up: `python scripts/measure_part_accuracy.py run`, then `report` and `corners`, on the captures in the committed manifests.
+**Result:** 1.8 h actual (no estimate made, D-052), measured from session timestamps. @dalwalyk's fresh run of s-04 and s-05 read the wall figure 0.13 and 0.12 mm away from the first run's.
+**Concluded:** The wall error has a contributor that the board's corners can correct, and so far only a scratch test says so. R-44 has to reproduce it in the repository, and its default waits on I-15. No code on the served path, no threshold and no decision changed.
+**Next:** I-15 first, then R-44. I-15's first commit restates how a pose is judged, with the two findings above. G-13 stays Blocked until both are Done.
+
+## 2026-11-24 — Reviewed the G-14 and P-42 claims and follow-up PRs
+
+**Who:** @dalwalyk
+**Result:** Approved the claims in #443 and #444, with #443's P-40 waiting note to land first.
+Requested changes on #445 for G-15's missing required output argument and the scope of the
+accuracy evidence. Requested changes on #446 for malformed JPEG and EXIF handling and the
+Drive cutover criterion. The story-state checker passed on all four heads. The 30 focused
+#446 tests and the v2 manifest checksum passed. The clean Drive run verified s-01 and s-02
+before gdown reported public-link/access errors on s-03.
+
+## 2026-11-24 — Approved the P-42 accuracy-testing write-up on re-review (PR #445)
+
+**Who:** @dalwalyk
+**Result:** Approved `ea3ea6b` after verifying the required output option against the CLI and
+checking the wording for the ten-part camera-photo comparison, app evidence on s-04 and
+CAD deviation. The story-state checker, diff check and all GitHub CI checks passed.
+
+## 2026-11-24 — P-42 Done: the accuracy-testing stories, from a ten-part re-run of `main` (PR #444, PR #445)
+
+**Who:** @TabeenRaoof. @dalwalyk reviewed.
+**What changed:**
+- **The run:** after I-15 (#440) and R-44 (#442) merged, P-41's `scripts/measure_part_accuracy.py run` was re-run on the ten calipered parts with `main` at `70b2773`. It was compared with P-41's own committed-script run at `89d0de4`.
+- **Reconstruction:** every part's model was byte-identical, so R-44's correction, off by default, changes nothing.
+- **Poses:** eight of the ten are the same by I-15's `poses_are_same`. s-05 (5.50 mm) and `g05_00` (2.28 mm) moved, both exactly as I-15's criterion-4 record shows.
+- **Ambiguity flags:** unchanged on all ten.
+- **Deviations from each part's own CAD:** these include print and registration error. Wall readings mostly held. `g05_00` improved, 3.46 → 3.00 mm, and s-05 3.93 → 3.77 mm. `g05_02` got worse, 3.02 → 3.44 mm, with the same pose.
+- **Stories:**
+  - **G-15** (4 h, Ready): the calipered parts captured through the app on `main`, and again in a second room and light;
+  - **I-17** (4 h, Ready): trace `g05_02`'s wall change and s-05's pose, and fix only what can land before the Dec 4 code freeze.
+- **The index:** both stories sit in a new "Accuracy testing (P-42)" section of `stories/README.md`. There's no new lane letter: each story keeps its lane.
+- **Routed, not storied:** the expo hall (Sat Dec 5) goes into R-36's runbook in #371.
+- **Corrections at review:**
+  - G-15's command lacked `--out`, which `run` requires.
+  - The text said every figure came from camera-app photos, though P-41 measured three s-04 phone sessions. App-capture evidence so far covers s-04 only.
+- **How it merged:** the claim is #444 (`99c7a9f`) and the write-up #445 (`8006f17`). #445 was stacked on the claim, then retargeted to `main` and updated before its approval.
+
+**Command / how to reproduce:** P-41's `run_committed_script.sh`, pointed at `main`, with `PROOFSHAPE_RECON_DEVICE=mps` and `OMP_NUM_THREADS=1`. Then run `measure_part_accuracy.py report` on the ten output folders.
+**Result:** 1 h actual (est 1.5), owner-confirmed. The full suite on `70b2773` passed: 1798 passed, 7 skipped.
+**Concluded:** `main` after I-15 and R-44 reads the calipered parts as before, with two untraced changes. The app path, which the expo uses, has evidence on one part only. No code, threshold or decision changed.
+**Next:** someone claims G-15 and I-17. I-17 coordinates with I-16 (#441) on `registration.py`, as commented there. R-36's owner adds the expo hall to #371.
+
+## 2026-11-26 — A-15 Done: the live capture agent (PR #431)
+
+**Who:** @mbj1994; reviewed by @TabeenRaoof and @dalwalyk.
+**Result:** 5 h actual (est 6). Contract v1.9 serves the read-only agent-message route, with
+background turns and deterministic fallback. The final Gemini-enabled iPhone test on
+`894e904` accepted all 13 orbit positions, finished without a manual Finish tap, and downloaded
+the model 36 s after the last upload (87.2% Observed area, not dimensional accuracy; no warnings).
+Both reviewers approved final head `866e0f7`; all four CI jobs passed. Both explicitly accepted
+the D-031 timing exception before merge: [Tabeen's review](https://github.com/proofshape/proofshape/pull/431#pullrequestreview-6078072130)
+and [Dalwalyk's direct agreement](https://github.com/proofshape/proofshape/pull/431#issuecomment-7209096486). Merged as `3ec95d1`. Queue pressure under concurrent uploads remains
+a documented follow-up, not proven load safety. The timing exception does not authorize public AWS
+wiring under D-072/O-005.
+
+## 2026-11-26 — R-42 Done: scale agreement in the service (PR #454)
+
+**Who:** @mbj1994; reviewed by @dalwalyk.
+**Result:** 2 h actual (est 3), owner-confirmed. The service now uses the metric ChArUco pitch and
+selected CAD residual with R-41's corrected formula. Missing evidence or a check failure omits
+the diagnostic; deviation and verdict measurement continue. No API change or new verdict rule.
+Dalwalyk reported 94 focused tests, the story-state checker and CI passing on `8cfd0a0`.
+Merged as `c42844c` before D-038 closeout; the separate documentation PR records the omission.
+**Real-data limitation:** [Tabeen's post-merge review](https://github.com/proofshape/proofshape/pull/454#pullrequestreview-6083636630) reports 88 focused tests passing,
+but the exact scale-check path flagged 7 of 10 correct metric ChArUco parts from the Nov 25
+saved-model run. CAD residuals ranged from -0.1044 to +0.1234; this is not evidence of
+reliable 2% substitution detection. R-42 is complete as wiring only; the warning remains
+live and must not be relied upon for scale accuracy or substitution. See [issue #456](https://github.com/proofshape/proofshape/issues/456).
+**Next:** C-21 public deployment preparation, with the team to settle interim handling of
+the diagnostic before public use; X-03 still waits for G-12 and may use verified shape evidence.
+
+## 2026-12-02 — I-18 Done: a CAD pose that leaves the board is flagged (PR #476)
+
+**Who:** @TabeenRaoof; claim #475 approved by @dalwalyk.
+**Result:** 2.5 h actual (est 4). `refine` fits six parameters and nothing checked the result
+against the board, so a fit could lift or sink the CAD and hide a part of the wrong height. On
+the review's synthetic check, parts 6 mm too tall Passed at a 4 mm tolerance with the CAD base
+6 mm above the board, and on Linux a part 9 mm too short Passed with it 9 mm below.
+`check_ambiguity` now flags a best pose more than 3.5 mm off the board plane or tilted more than
+4.5 degrees, with reason `registration_off_board`, and the verdict returns Rescan. No wrong-height
+synthetic part Passes and no Fail changes; on 30 real captures the check fires on none (deepest
+good run -2.59 mm). It bounds what the fit can hide to 3.5 mm rather than removing it.
+Found on the way: the same synthetic input registers differently on macOS and Linux; the cause
+isn't established.
+**Next:** a second member's clean-checkout re-run. Merge before the Dec 3–4 freeze to be served
+at the expo; the AWS image needs a rebuild to pick it up (@mbj1994). On `main`, s-04 lying on its
+other triangular face returns Rescan since I-16, so at the expo it lies on its CAD's down face.
+
+## 2026-12-02 — C-28 Done: the assistant's latest message inside the viewfinder (PR #474)
+
+**Who:** @TabeenRaoof; reviewed by @dalwalyk (approved) and @mbj1994 (no defects; approval held
+for the clean-checkout run). Claim #472.
+**Result:** 3 h actual (est 1). The capture assistant's latest message shows as a caption inside
+the viewfinder, where the person capturing is looking; C-22's panel stays the accessible log.
+@mbj1994's review of #473 found that on short previews the caption covered the arrow (by 24–52 px
+in Chrome at phone sizes, and the chips in landscape). The caption is now fitted to the preview:
+up to three lines above the shutter on a tall preview, a column beside it in landscape, hidden
+where nothing fits, and hidden under "Orbit complete". 416 capture tests pass; checked on an
+iPhone in portrait (sess_5216bb4622da, Pass) and in landscape (sess_b4d957d15ad5). No message,
+contract or server change.
+#473 was merged into the claim branch rather than `main`, after the claim had merged, because a
+stacked PR targets its base branch; the work reached `main` through #474. Merged as `3cfc5b7`.
+**Next:** a second member's clean-checkout run of the capture checks on `main` (definition of
+done), still owed; @mbj1994 asked @dalwalyk. The capture app is published to GitHub Pages from
+`main` by the Capture Pages workflow; the AWS image is unaffected.
+
+## 2026-11-22 — C-26 Done: the capture viewfinder's arrow, guidance-coloured frame, round shutter and Finish button (PR #418, PR #419)
+
+**Who:** @TabeenRaoof. @mbj1994 and @dalwalyk reviewed, and @dalwalyk ran a phone check.
+**What changed:**
+- **The viewfinder:**
+  - a large teal arrow drawn over the camera preview, which is never cropped;
+  - a frame around the preview coloured by guidance: green when aligned with the next target, amber within twice the 15° tolerance, red beyond, grey before the first frame;
+  - a round shutter at least 72 px across;
+  - a centred "Orbit complete" banner, and a full-width Finish button.
+
+  Every existing id and accessible name is kept.
+- **A bug found from recorded sessions, and fixed:** the 45° and 70° rings overlap. A reading at about 58° showed green for the 45° target, while coverage credited the photo to an already-covered 70° slot. `computeTargetGuidance` now shows on target only when coverage's own nearest-slot rule would credit the target. Tests: the recorded readings, plus a sweep of 52,416 orientations.
+- **Green re-worded at @dalwalyk's review of #418:** green means the phone is aligned with the target now. A photo counts toward coverage only once it is captured and accepted, using its own gyro reading.
+- **Work in progress (D-064):** C-26 was recorded as waiting on review only from 2026-11-20, after its implementation was finished, so it wasn't a third active story beside R-44 and I-15.
+- **C-27 (auto-capture) is not in this.** It is a draft on #420, after the Nov 13 feature freeze, unless the team makes an exception.
+- **How it merged:** the claim is #418 (`3070a93`), and the implementation and close-out #419 (`6c38032`). #419 was stacked on the claim's branch and retargeted to `main` after the claim merged.
+
+**Command / how to reproduce:** `npm test` in `capture/` (vitest). The device checks are written checks in `stories/C/C-26.md`.
+**Result:** 4 h actual against an estimate of 2 h, measured by @TabeenRaoof. The extra 2 h went to the banner and Finish button, added after the first phone run, and to the ring-overlap fix. Final device check: iPhone 16, iOS 26.6, held in landscape for the whole session. 13 frames reached 13/13, including 7 inside the overlap band, and Finish built the model.
+**Concluded:** the guidance the capture screen shows now agrees with what coverage counts. The one failing sequence that wasn't repeated on the phone (a steep first photo, then a hold at about 58°) is covered by tests built from the recorded readings.
+**Next:** nothing for C-26. C-27 stays a draft until the team decides.
+
+## 2026-11-24 — C-27 Done: auto-capture, off by default, merged under a freeze exception (PR #436, PR #420)
+
+**Who:** @TabeenRaoof. @mbj1994 and @dalwalyk reviewed. @dalwalyk ran an early phone check against the contract stub (2026-11-20) and the final tests on a clean checkout.
+**What changed:**
+- **Auto-capture.** The first photo is still a tap, since it sets the orbit's zero heading. After that, the app takes each photo itself once the phone has been on the next target (C-26's green) for 0.6 s and stayed within 3°. It uses the tap's own gates, upload, rollback and VLM tip, and tries at most once every 1.5 s. The logic is a pure module, `capture/src/auto_capture.ts`. The shutter keeps working, and automatic messages start "Auto:".
+- **Off by default.** The switch "Take the photo automatically when on target" starts off. With it off, every photo is a tap, as before.
+- **The freeze exception.** C-27 is new behaviour after M5's feature freeze (Nov 13), and @mbj1994 objected on #418 and #420 to changing the default. The team granted an exception on #436 (`2052c93`, 2026-11-23) with the switch off by default. The case is ease of use, not accuracy: nothing has measured whether automatic photos are sharper. It had to merge before the Dec 3–4 code freeze.
+- **Fixed at review** (@dalwalyk's reviews, and one fix from the owner's own):
+  - a failed upload, automatic or tapped, turns the switch off instead of sending a new photo every 1.5 s while the phone stays on target; if the session is gone, the message doesn't offer a retry;
+  - a tap restarts the hold and the retry gap;
+  - a gyro reading from before the motion permission was granted no longer enables capture;
+  - turning the switch off updates the on-target line at once, and does nothing after Finish.
+- **The last target, straight down, is the slowest to fire.** On every orbit the 13th photo had been a tap. A diagnostic run with temporary logging showed that auto-capture does take it. The target turns green only within 15° of vertical, often while the phone is still tilting, so the 3° check restarts the hold until the phone stops; the photo came 0.58 s after it did. Recorded as an observation, not a defect.
+- **The manual:** §5, step 3 describes the switch, the 0.6 s hold, the switch-off on a failed upload, and "point straight down over the part and hold still".
+- **How it merged:** the claim is #436 (`2052c93`), and the implementation and close-out #420 (`6a776fa`). Both teammates approved #420's final head, `9a82726`.
+
+**Command / how to reproduce:** `npm test` in `capture/` (vitest, 376 tests across 26 files). The device checks are written checks in `stories/C/C-27.md`.
+**Result:** 5 h actual against an estimate of 3 h, measured by @TabeenRaoof: 2 h to 2026-11-20; 1.5 h from 2026-11-22 to 2026-11-24 for the exception, the default-off change and the first device check; 1.5 h on 2026-11-24 for the review rounds, the device check on the merging code, the straight-down run, the owner's-review fix and the manual. Device check on `660689c`, iPhone 16, iOS 26.6: the switch started off, the first photo was a tap, and auto-capture took the orbit to 13/13 in 13 photos. Reconstruction took 46 s with 82% of the surface Observed, and the phone loaded the model and the report. The part was a toy car against the s-04 CAD, so the report's Rescan says nothing about inspection.
+**Concluded:** auto-capture is on `main` and stays off unless the person capturing turns it on. It is a usability change; no effect on photo sharpness or accuracy has been measured.
+**Next:** keep it off by default for the expo (@mbj1994's condition on #420). After the defense: a story for @dalwalyk's written angle and distance prompts, and the four refactors left from the owner's review (listed in `stories/C/C-27.md`).
+
+## 2026-12-02 — C-29 Done: the report fits a phone, and the capture page drops its developer text (PR #477, PR #478)
+
+**Who:** @TabeenRaoof. @mbj1994 approved the claim (#477) and reviewed the implementation (no
+blocking issue; approval deferred to the claim, the retarget and the C-21 window). @dalwalyk
+approved the implementation on its final head.
+**What changed:**
+- **The report on a phone.** On `main` at 390 px the report was 465 px wide in a 375 px view, so
+  it scrolled sideways, and labels in the header and reconstruction summary printed over each
+  other. A `screen`-only rule below 640 px now stacks the header and summary in one column, long
+  values wrap inside their column, and "Download GLB" and "Colour by" have a 16 px gap. At
+  1280 px both keep their two columns, and the print stylesheet is unchanged.
+- **The capture page.** The tab title is "ProofShape capture", the C-04 "not yet the real
+  capture flow" paragraph is gone, the headings carry no story IDs, and the page uses the
+  system font.
+- **The freeze exception.** Found on the evening of Dec 2, after M6. The claim named a
+  display-only exception for the capture app's report layout and wording before the expo; its
+  approvals record the team's agreement. No request, contract, verdict or flow changed.
+- **How it merged:** the claim is #477 (`3e9cb1e`), and the implementation and close-out #478
+  (`ba04658`), retargeted to `main` after the claim merged. The Pages gates were all `false` at
+  the merge.
+
+**Command / how to reproduce:** `npm test` in `capture/` (vitest). Two new tests keep story IDs
+out of the page title, the page body and the mounted shell. The layout check is a written check
+in `stories/C/C-29.md` (Chrome at 390 px and 1280 px against the contract stub).
+**Result:** 0.7 h actual against an estimate of 1 h, measured by @TabeenRaoof from the session's
+timestamps. At 390 px the report's `scrollWidth` equals its `clientWidth` (375), against 465 on
+`main`.
+**Concluded:** the report reads on a phone without sideways scrolling, and the first screen a
+visitor sees has no developer text.
+**Next:**
+- The second member's clean-checkout run was skipped by @TabeenRaoof's decision on #478
+  (display-only, and the freeze left no room), so CI is the only check of the merged head beyond
+  the owner's.
+- An iPhone check of the served report, when a device is to hand.
+- #479 (@dalwalyk's capture UI polish) edits the same files and syncs with `main` next.

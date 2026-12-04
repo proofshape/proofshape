@@ -115,7 +115,11 @@ describe("C-15 report page", () => {
     expect(target.textContent).toContain("checked — no disagreement flagged");
     expect(target.textContent).toContain(sessionId);
     expect(target.textContent).toContain("2026-11-11T08:00:00.000Z");
-    expect(target.textContent).toContain("AI narrative slot (A-09)");
+    // A-09/D-082: the real, deterministic narrative -- never a model's -- now lands in C-15's
+    // reserved slot.
+    expect(target.textContent).toContain(
+      "Verdict: Pass. Every measured region was within its checked tolerance.",
+    );
     expect(mountViewer).toHaveBeenCalledOnce();
     expect(mountViewer.mock.calls[0]?.[2]).toMatchObject({ initialColourMode: "deviation" });
   });
@@ -220,6 +224,8 @@ describe("C-15 report page", () => {
     expect(describeReasonCode("intake_tolerance_below_method_floor_any_axis:face_A")).toContain(
       "face_A: the requested tolerance is below a measured method floor",
     );
+    // I-18: a pose off the board gets a plain sentence, not the raw code.
+    expect(describeReasonCode("registration_off_board")).toContain("base on the board");
     expect(describeReasonCode("future_reason_code")).toBe("future_reason_code");
     expect(VERDICT_ACTIONS.Unverifiable).toContain("CMM");
   });

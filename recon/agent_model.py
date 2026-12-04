@@ -208,4 +208,4 @@ class GeminiAgentCaller:
                 "token_usage": token_usage,
             }
         )
-        return SimpleNamespace(text=decision.model_dump_json())
+        return SimpleNamespace(text=decision.model_dump_json(), usage_metadata=usage)

@@ -51,6 +51,20 @@ async function readJsonBody(response: Response, operation: string): Promise<unkn
   }
 }
 
+// C-21: only the named expo refusal codes may extend an operation's normal status set.
+function isExpoRefusal(status: number, body: unknown): boolean {
+  if (![401, 403, 413, 429].includes(status) || typeof body !== "object" || body === null) {
+    return false;
+  }
+  const code = (body as { code?: unknown }).code;
+  return (
+    code === "expo_access_denied" ||
+    code === "expo_busy" ||
+    code === "expo_limit" ||
+    code === "expo_window_closed"
+  );
+}
+
 function unexpectedStatus(operation: string, response: Response, body: unknown): never {
   throw new Error(
     `${operation}: unexpected status ${String(response.status)} — not defined by the contract. Body: ${JSON.stringify(body)}`,
@@ -153,7 +167,7 @@ export async function createSession(
   if (response.status === 201) {
     return { ok: true, status: response.status, body: body as Session };
   }
-  if (response.status === 400) {
+  if (response.status === 400 || isExpoRefusal(response.status, body)) {
     return { ok: false, status: response.status, error: body as ErrorDetail };
   }
   unexpectedStatus("createSession", response, body);
@@ -179,7 +193,7 @@ export async function uploadFrame(
   if (response.status === 202) {
     return { ok: true, status: response.status, body: body as UploadFrameResult };
   }
-  if (response.status === 422) {
+  if (response.status === 422 || isExpoRefusal(response.status, body)) {
     return { ok: false, status: response.status, error: body as ErrorDetail };
   }
   unexpectedStatus("uploadFrame", response, body);
@@ -198,7 +212,7 @@ export async function finishSession(
   if (response.status === 202) {
     return { ok: true, status: response.status, body: body as Session };
   }
-  if (response.status === 409) {
+  if (response.status === 409 || isExpoRefusal(response.status, body)) {
     return { ok: false, status: response.status, error: body as ErrorDetail };
   }
   unexpectedStatus("finishSession", response, body);
@@ -217,7 +231,7 @@ export async function getReconstruction(
   if (response.status === 200) {
     return { ok: true, status: response.status, body: body as ReconstructionResult };
   }
-  if (response.status === 404) {
+  if (response.status === 404 || isExpoRefusal(response.status, body)) {
     return { ok: false, status: response.status, error: body as ErrorDetail };
   }
   unexpectedStatus("getReconstruction", response, body);
@@ -235,16 +249,13 @@ export async function getVerdict(
   if (response.status === 200) {
     return { ok: true, status: response.status, body: body as VerdictResult };
   }
-  if (response.status === 404 || response.status === 422) {
+  if (response.status === 404 || response.status === 422 || isExpoRefusal(response.status, body)) {
     return { ok: false, status: response.status, error: body as ErrorDetail };
   }
   unexpectedStatus("getVerdict", response, body);
 }
 
-/**
- * C-22 mock-only route. A-07 explicitly leaves the real phone-facing D-031 contract for a
- * boundary decision; keeping this isolated makes replacing the mock route mechanical later.
- */
+/** A-15 / contract v1.9: read the latest persisted capture-agent turn. */
 export async function getAgentMessage(
   baseUrl: string,
   sessionId: string,
@@ -269,7 +280,7 @@ export async function getAgentMessage(
   if (response.status === 200) {
     return { ok: true, status: response.status, body: body as AgentMessageResult };
   }
-  if (response.status === 404) {
+  if (response.status === 404 || isExpoRefusal(response.status, body)) {
     return { ok: false, status: response.status, error: body as ErrorDetail };
   }
   unexpectedStatus("getAgentMessage", response, body);

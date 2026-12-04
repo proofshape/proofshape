@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { createSession, finishSession, uploadFrame } from "./api.js";
+import { measureBlurVariance } from "./frame_gate.js";
+import { DEFAULT_ORBIT } from "./orbit.js";
 import {
   browserSessionStorage,
   CAPTURE_SESSION_STORAGE_KEY,
@@ -8,7 +10,14 @@ import {
   saveCaptureSession,
   type StoredCaptureSession,
 } from "./session-persistence.js";
-import { mountAppShell, type AppShellOptions, type AppState } from "./shell.js";
+import {
+  APP_SHELL_HTML,
+  C25_BLUR_DEBUG_STORAGE_KEY,
+  mountAppShell,
+  type AppShellOptions,
+  type AppState,
+  type C25BlurDebugMeasurement,
+} from "./shell.js";
 import { MIN_FINISH_FRAMES, startContractStub, type ContractStub } from "../stub/contract-stub.js";
 import { PAGE_TEST_STUB_PORT } from "../stub/page-test-port.js";
 
@@ -52,6 +61,7 @@ describe("mountAppShell", () => {
     cameraPreview: HTMLVideoElement;
     captureButton: HTMLButtonElement;
     captureStatus: HTMLElement;
+    blurDebugStatus: HTMLElement;
     finishButton: HTMLButtonElement;
     finishStatus: HTMLElement;
     reconstructionStatus: HTMLElement;
@@ -75,6 +85,7 @@ describe("mountAppShell", () => {
     const cameraPreview = document.getElementById("shell-camera-preview");
     const captureButton = document.getElementById("shell-capture-button");
     const captureStatus = document.getElementById("shell-capture-status");
+    const blurDebugStatus = document.getElementById("shell-blur-debug-status");
     const finishButton = document.getElementById("shell-finish-button");
     const finishStatus = document.getElementById("shell-finish-status");
     const reconstructionStatus = document.getElementById("shell-reconstruction-status");
@@ -90,6 +101,7 @@ describe("mountAppShell", () => {
       !cameraStatus ||
       !gyroStatus ||
       !captureStatus ||
+      !blurDebugStatus ||
       !finishStatus ||
       !reconstructionStatus
     ) {
@@ -105,6 +117,7 @@ describe("mountAppShell", () => {
       cameraPreview,
       captureButton,
       captureStatus,
+      blurDebugStatus,
       finishButton,
       finishStatus,
       reconstructionStatus,
@@ -150,12 +163,12 @@ describe("mountAppShell", () => {
     window.dispatchEvent(event);
   }
 
-  async function startSuccessfulSession(): Promise<
-    ReturnType<typeof mount> & { trackStopSpy: ReturnType<typeof vi.fn> }
-  > {
+  async function startSuccessfulSession(
+    overrides: Partial<AppShellOptions> = {},
+  ): Promise<ReturnType<typeof mount> & { trackStopSpy: ReturnType<typeof vi.fn> }> {
     const { trackStopSpy } = stubGrantedCamera();
     stubGyroPermission("granted");
-    const mounted = mount();
+    const mounted = mount(overrides);
     mounted.orderCode.value = "PO-48213-A";
     mounted.button.click();
     await vi.waitFor(() => {
@@ -507,6 +520,66 @@ describe("mountAppShell", () => {
     expect(mounted.reconstructionStatus.textContent).toContain("Observed fraction: 0.910");
   });
 
+  it.each(["expo_busy", "always_busy", "expo_limit", "expo_window_closed", "expo_access_denied"])(
+    "handles reconstruction polling refusal after Finish (%s)",
+    async (failure) => {
+      const mounted = await startSuccessfulSession();
+      if (mounted.state.sessionId === null) throw new Error("session id missing");
+      await uploadAcceptedFrame(mounted.state.sessionId);
+      stub.setReconstructionPendingPolls(1);
+
+      const realFetch = globalThis.fetch.bind(globalThis);
+      let polls = 0;
+      let finishes = 0;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+          const url =
+            typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+          if (url.endsWith("/finish")) {
+            finishes += 1;
+          }
+          if (url.endsWith("/reconstruction")) {
+            polls += 1;
+            if (polls === 1 || failure === "always_busy") {
+              const code = failure === "always_busy" ? "expo_busy" : failure;
+              return Promise.resolve(
+                new Response(JSON.stringify({ code, message: "Expo refusal" }), {
+                  status: code === "expo_access_denied" ? 401 : 429,
+                  headers: { "content-type": "application/json" },
+                }),
+              );
+            }
+          }
+          return realFetch(input, init);
+        }),
+      );
+
+      mounted.finishButton.click();
+      const reportLink = document.getElementById("shell-report-link") as HTMLAnchorElement;
+      if (failure === "expo_busy") {
+        await vi.waitFor(() => {
+          expect(mounted.reconstructionStatus.textContent).toContain("Reconstruction complete");
+          expect(reportLink.hidden).toBe(false);
+        });
+        expect(polls).toBe(3);
+        expect(mounted.retryReconstructionButton.hidden).toBe(true);
+        expect(savedSessionInTab()).toBeNull();
+      } else {
+        const expected = failure === "always_busy" ? "timed out after 3 attempts" : "Expo refusal";
+        await vi.waitFor(() => {
+          expect(mounted.reconstructionStatus.textContent).toContain(expected);
+          expect(mounted.retryReconstructionButton.hidden).toBe(false);
+        });
+        expect(polls).toBe(failure === "always_busy" ? 3 : 1);
+        expect(reportLink.hidden).toBe(true);
+        expect(savedSessionInTab()?.phase).toBe("finished");
+      }
+      expect(finishes).toBe(1);
+      expect(mounted.finishButton.disabled).toBe(true);
+    },
+  );
+
   it("hides the previous session report link immediately when a new Start begins", async () => {
     const mounted = await startSuccessfulSession();
     if (mounted.state.sessionId === null) throw new Error("session id missing");
@@ -677,6 +750,181 @@ describe("mountAppShell", () => {
       if (mounted.captureStatus.textContent === "Uploading…") throw new Error("still uploading");
     });
     expect(mounted.captureStatus.textContent).toMatch(/accepted/i);
+    expect(window.sessionStorage.getItem(C25_BLUR_DEBUG_STORAGE_KEY)).toBeNull();
+  });
+
+  it("blur-debug records the exact pre-JPEG gate metric beside the accepted server frame index", async () => {
+    const { trackStopSpy } = stubGrantedCamera();
+    stubGyroPermission("granted");
+    const mounted = mount({ blurDebug: true });
+    mounted.orderCode.value = "PO-48213-A";
+    mounted.button.click();
+    await vi.waitFor(() => {
+      if (mounted.gyroStatus.textContent === "") throw new Error("still pending");
+    });
+    expect(trackStopSpy).not.toHaveBeenCalled();
+
+    const { imageData } = stubCanvasContext();
+    setVideoDimensions(mounted.cameraPreview, 640, 480);
+    dispatchOrientation(12.3, -45.6, 78.9);
+    await vi.waitFor(() => {
+      if (mounted.captureButton.disabled) throw new Error("still disabled");
+    });
+
+    mounted.captureButton.click();
+    await vi.waitFor(() => {
+      if (!/accepted/i.test(mounted.captureStatus.textContent)) throw new Error("still uploading");
+    });
+
+    const raw = window.sessionStorage.getItem(C25_BLUR_DEBUG_STORAGE_KEY);
+    expect(raw).not.toBeNull();
+    const measurements = JSON.parse(raw ?? "[]") as C25BlurDebugMeasurement[];
+    expect(measurements).toHaveLength(1);
+    expect(measurements[0]).toMatchObject({
+      session_id: mounted.state.sessionId,
+      frame_index: 0,
+      width: imageData.width,
+      height: imageData.height,
+    });
+    expect(measurements[0]?.pre_jpeg_variance).toBe(measureBlurVariance(imageData));
+    expect(mounted.blurDebugStatus.textContent).toMatch(
+      /1 measurement\(s\) stored for this session/i,
+    );
+  });
+
+  it("blur-debug reports a per-session count when the storage key already has another session", async () => {
+    window.sessionStorage.setItem(
+      C25_BLUR_DEBUG_STORAGE_KEY,
+      JSON.stringify([
+        {
+          session_id: "sess_previous",
+          frame_index: 0,
+          pre_jpeg_variance: 123,
+          width: 640,
+          height: 480,
+        },
+      ]),
+    );
+    const { trackStopSpy } = stubGrantedCamera();
+    stubGyroPermission("granted");
+    const mounted = mount({ blurDebug: true });
+    mounted.orderCode.value = "PO-48213-A";
+    mounted.button.click();
+    await vi.waitFor(() => {
+      if (mounted.gyroStatus.textContent === "") throw new Error("still pending");
+    });
+    expect(trackStopSpy).not.toHaveBeenCalled();
+
+    stubCanvasContext();
+    setVideoDimensions(mounted.cameraPreview, 640, 480);
+    dispatchOrientation(12.3, -45.6, 78.9);
+    await vi.waitFor(() => {
+      if (mounted.captureButton.disabled) throw new Error("still disabled");
+    });
+
+    mounted.captureButton.click();
+    await vi.waitFor(() => {
+      if (!/accepted/i.test(mounted.captureStatus.textContent)) throw new Error("still uploading");
+    });
+
+    expect(mounted.blurDebugStatus.textContent).toMatch(
+      /1 measurement\(s\) stored for this session/i,
+    );
+  });
+
+  it("blur-debug warns immediately when measurement storage is unavailable", () => {
+    const mounted = mount({ blurDebug: true, blurDebugStorage: null });
+
+    expect(mounted.blurDebugStatus.hidden).toBe(false);
+    expect(mounted.blurDebugStatus.textContent).toMatch(/storage is unavailable/i);
+    expect(mounted.blurDebugStatus.style.fontWeight).toBe("bold");
+  });
+
+  it("blur-debug warns after an accepted frame when measurement storage throws", async () => {
+    const throwingStorage = {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error("storage blocked");
+      },
+      removeItem: () => undefined,
+    };
+    const { trackStopSpy } = stubGrantedCamera();
+    stubGyroPermission("granted");
+    const mounted = mount({ blurDebug: true, blurDebugStorage: throwingStorage });
+    mounted.orderCode.value = "PO-48213-A";
+    mounted.button.click();
+    await vi.waitFor(() => {
+      if (mounted.gyroStatus.textContent === "") throw new Error("still pending");
+    });
+    expect(trackStopSpy).not.toHaveBeenCalled();
+
+    stubCanvasContext();
+    setVideoDimensions(mounted.cameraPreview, 640, 480);
+    dispatchOrientation(12.3, -45.6, 78.9);
+    await vi.waitFor(() => {
+      if (mounted.captureButton.disabled) throw new Error("still disabled");
+    });
+
+    mounted.captureButton.click();
+    await vi.waitFor(() => {
+      if (!/accepted/i.test(mounted.captureStatus.textContent)) throw new Error("still uploading");
+    });
+
+    expect(mounted.blurDebugStatus.textContent).toMatch(/could not be stored/i);
+    expect(mounted.blurDebugStatus.textContent).toMatch(/evidence is incomplete/i);
+    expect(mounted.blurDebugStatus.style.fontWeight).toBe("bold");
+  });
+
+  it("blur-debug keeps an earlier storage failure visible after a later successful write", async () => {
+    let writes = 0;
+    let saved = "[]";
+    const flakyStorage = {
+      getItem: () => saved,
+      setItem: (_key: string, value: string) => {
+        writes += 1;
+        if (writes === 1) {
+          throw new Error("first write blocked");
+        }
+        saved = value;
+      },
+      removeItem: () => undefined,
+    };
+    const { trackStopSpy } = stubGrantedCamera();
+    stubGyroPermission("granted");
+    const mounted = mount({ blurDebug: true, blurDebugStorage: flakyStorage });
+    mounted.orderCode.value = "PO-48213-A";
+    mounted.button.click();
+    await vi.waitFor(() => {
+      if (mounted.gyroStatus.textContent === "") throw new Error("still pending");
+    });
+    expect(trackStopSpy).not.toHaveBeenCalled();
+
+    const canvas = stubCanvasContext();
+    setVideoDimensions(mounted.cameraPreview, 640, 480);
+    dispatchOrientation(12.3, -45.6, 78.9);
+    await vi.waitFor(() => {
+      if (mounted.captureButton.disabled) throw new Error("still disabled");
+    });
+    mounted.captureButton.click();
+    await vi.waitFor(() => {
+      if (!/accepted/i.test(mounted.captureStatus.textContent)) throw new Error("still uploading");
+    });
+    expect(mounted.blurDebugStatus.textContent).toMatch(/1 failure\(s\)/i);
+
+    canvas.setImageData(sharpWellExposedImageData(4, 6));
+    setVideoDimensions(mounted.cameraPreview, 480, 640);
+    dispatchOrientation(30, 45, 0);
+    await vi.waitFor(() => {
+      if (mounted.captureButton.disabled) throw new Error("still disabled");
+    });
+    mounted.captureButton.click();
+    await vi.waitFor(() => {
+      if (!/accepted/i.test(mounted.captureStatus.textContent)) throw new Error("still uploading");
+    });
+
+    expect(mounted.blurDebugStatus.textContent).toMatch(/1 failed/i);
+    expect(mounted.blurDebugStatus.textContent).toMatch(/evidence is incomplete/i);
+    expect(mounted.blurDebugStatus.style.fontWeight).toBe("bold");
   });
 
   it("captures stay available but never enable without a real gyro reading, even with the camera playing", async () => {
@@ -1465,6 +1713,556 @@ describe("mountAppShell", () => {
     });
   });
 
+  it("moves into reconstruction polling when the agent reports the session finished", async () => {
+    const mounted = await startSuccessfulSession();
+    stubCanvasContext();
+    setVideoDimensions(mounted.cameraPreview, 640, 480);
+    dispatchOrientation(0, 45, 0);
+    await vi.waitFor(() => {
+      if (mounted.captureButton.disabled) throw new Error("still disabled");
+    });
+
+    const realFetch = globalThis.fetch.bind(globalThis);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.includes("/agent-message")) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                finished: true,
+                fallback_reason: null,
+                message: "Coverage complete.",
+              }),
+              { status: 200, headers: { "content-type": "application/json" } },
+            ),
+          );
+        }
+        if (url.includes("/reconstruction")) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ status: "pending" }), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            }),
+          );
+        }
+        return realFetch(input, init);
+      }),
+    );
+
+    await captureAndWaitForStatus(mounted, /accepted/i);
+    await vi.waitFor(() => {
+      if (!mounted.finishStatus.textContent.includes("finished the session")) {
+        throw new Error("finish transition not observed");
+      }
+    });
+
+    expect(mounted.trackStopSpy).toHaveBeenCalled();
+    expect(mounted.captureButton.disabled).toBe(true);
+    expect(mounted.finishButton.disabled).toBe(true);
+    expect(savedSessionInTab()?.phase).toBe("finished");
+  });
+
+  it("keeps a recovery tail after the fast final-turn window expires for queued agent work", async () => {
+    const mounted = await startSuccessfulSession({
+      agentTurnPollIntervalMs: 0,
+      agentTurnPollMaxAttempts: 2,
+      agentRecoveryPollIntervalMs: 0,
+      agentRecoveryPollMaxAttempts: 3,
+    });
+    stubCanvasContext();
+    setVideoDimensions(mounted.cameraPreview, 640, 480);
+
+    const realFetch = globalThis.fetch.bind(globalThis);
+    let acceptedUploads = 0;
+    let agentCalls = 0;
+    let finalTurnPolls = 0;
+    let reconstructionCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.includes("/frames")) {
+          acceptedUploads += 1;
+          return realFetch(input, init);
+        }
+        if (url.includes("/agent-message")) {
+          agentCalls += 1;
+          const onFinalTurn = acceptedUploads >= DEFAULT_ORBIT.length;
+          if (onFinalTurn) {
+            finalTurnPolls += 1;
+          }
+          // The first two final-turn reads exhaust the fast window. The answer arrives only on
+          // the second recovery-tail read, representing earlier per-session work ahead in queue.
+          const finished = onFinalTurn && finalTurnPolls >= 4;
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                finished,
+                fallback_reason: null,
+                message: finished
+                  ? "All coverage slots are complete. Finishing the session."
+                  : "Continue to the next guided view.",
+              }),
+              { status: 200, headers: { "content-type": "application/json" } },
+            ),
+          );
+        }
+        if (url.includes("/reconstruction")) {
+          reconstructionCalls += 1;
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                status: "complete",
+                glb_url: "https://example.test/model.glb",
+                reference_tier_used: "charuco_board",
+                metric: true,
+                observed_fraction: 0.9,
+                warnings: [],
+              }),
+              { status: 200, headers: { "content-type": "application/json" } },
+            ),
+          );
+        }
+        return realFetch(input, init);
+      }),
+    );
+
+    for (let index = 0; index < DEFAULT_ORBIT.length; index += 1) {
+      const slot = DEFAULT_ORBIT[index];
+      if (slot === undefined) throw new Error("test setup: orbit slot missing");
+      dispatchOrientation(slot.azimuthDeg, 90 - slot.elevationDeg, 0);
+      await vi.waitFor(() => {
+        if (mounted.captureButton.disabled) throw new Error("still disabled");
+      });
+      await captureAndWaitForStatus(mounted, new RegExp(`frame ${String(index)}`, "i"));
+      if (index < DEFAULT_ORBIT.length - 1) {
+        await vi.waitFor(() => {
+          if (agentCalls < index + 1) throw new Error("agent GET not observed yet");
+        });
+      }
+    }
+
+    await vi.waitFor(() => {
+      if (finalTurnPolls < 4) throw new Error("recovery-tail polling not observed");
+      if (!mounted.finishStatus.textContent.includes("finished the session")) {
+        throw new Error("automatic finish transition not observed");
+      }
+      if (reconstructionCalls === 0) throw new Error("reconstruction polling not started");
+    });
+
+    expect(agentCalls).toBeGreaterThan(DEFAULT_ORBIT.length);
+    expect(mounted.trackStopSpy).toHaveBeenCalled();
+    expect(mounted.captureButton.disabled).toBe(true);
+    expect(mounted.finishButton.disabled).toBe(true);
+    expect(mounted.reconstructionStatus.textContent).toContain("Reconstruction complete");
+    // A terminal reconstruction clears C-24's saved-session recovery record. Reaching this state
+    // without a Finish tap proves the delayed agent poll drove the full lifecycle.
+    expect(savedSessionInTab()).toBeNull();
+  });
+
+  it.each(["network", "expo_busy", "expo_limit", "expo_window_closed", "expo_access_denied"])(
+    "handles final-turn GET failure (%s) with bounded retry only for transient errors",
+    async (failure) => {
+      const mounted = await startSuccessfulSession({
+        agentTurnPollIntervalMs: 0,
+        agentTurnPollMaxAttempts: 2,
+        agentRecoveryPollIntervalMs: 0,
+        agentRecoveryPollMaxAttempts: 2,
+      });
+      stubCanvasContext();
+      setVideoDimensions(mounted.cameraPreview, 640, 480);
+
+      const realFetch = globalThis.fetch.bind(globalThis);
+      let acceptedUploads = 0;
+      let finalTurnPolls = 0;
+      let reconstructionCalls = 0;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+          const url =
+            typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+          if (url.includes("/frames")) {
+            acceptedUploads += 1;
+            return realFetch(input, init);
+          }
+          if (url.includes("/agent-message")) {
+            const onFinalTurn = acceptedUploads >= DEFAULT_ORBIT.length;
+            if (!onFinalTurn) {
+              return Promise.resolve(
+                new Response(
+                  JSON.stringify({
+                    finished: false,
+                    fallback_reason: null,
+                    message: "Continue to the next guided view.",
+                  }),
+                  { status: 200, headers: { "content-type": "application/json" } },
+                ),
+              );
+            }
+            finalTurnPolls += 1;
+            if (finalTurnPolls === 1) {
+              if (failure === "network") {
+                return Promise.reject(new TypeError("synthetic transient network failure"));
+              }
+              return Promise.resolve(
+                new Response(JSON.stringify({ code: failure, message: "Expo refusal" }), {
+                  status: failure === "expo_access_denied" ? 401 : 429,
+                  headers: { "content-type": "application/json" },
+                }),
+              );
+            }
+            return Promise.resolve(
+              new Response(
+                JSON.stringify({
+                  finished: true,
+                  fallback_reason: null,
+                  message: "All coverage slots are complete. Finishing the session.",
+                }),
+                { status: 200, headers: { "content-type": "application/json" } },
+              ),
+            );
+          }
+          if (url.includes("/reconstruction")) {
+            reconstructionCalls += 1;
+            return Promise.resolve(
+              new Response(
+                JSON.stringify({
+                  status: "complete",
+                  glb_url: "https://example.test/model.glb",
+                  reference_tier_used: "charuco_board",
+                  metric: true,
+                  observed_fraction: 0.9,
+                  warnings: [],
+                }),
+                { status: 200, headers: { "content-type": "application/json" } },
+              ),
+            );
+          }
+          return realFetch(input, init);
+        }),
+      );
+
+      for (let index = 0; index < DEFAULT_ORBIT.length; index += 1) {
+        const slot = DEFAULT_ORBIT[index];
+        if (slot === undefined) throw new Error("test setup: orbit slot missing");
+        dispatchOrientation(slot.azimuthDeg, 90 - slot.elevationDeg, 0);
+        await vi.waitFor(() => {
+          if (mounted.captureButton.disabled) throw new Error("still disabled");
+        });
+        await captureAndWaitForStatus(mounted, new RegExp(`frame ${String(index)}`, "i"));
+      }
+
+      if (failure !== "network" && failure !== "expo_busy") {
+        await vi.waitFor(() => {
+          expect(finalTurnPolls).toBe(1);
+        });
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, 20);
+        });
+        expect(finalTurnPolls).toBe(1);
+        expect(reconstructionCalls).toBe(0);
+        expect(mounted.trackStopSpy).not.toHaveBeenCalled();
+        return;
+      }
+
+      await vi.waitFor(() => {
+        if (finalTurnPolls < 2) throw new Error("transient retry not observed");
+        if (!mounted.finishStatus.textContent.includes("finished the session")) {
+          throw new Error("automatic finish transition not observed");
+        }
+        if (reconstructionCalls === 0) throw new Error("reconstruction polling not started");
+      });
+
+      expect(mounted.trackStopSpy).toHaveBeenCalled();
+      expect(mounted.captureButton.disabled).toBe(true);
+      expect(mounted.finishButton.disabled).toBe(true);
+      expect(mounted.reconstructionStatus.textContent).toContain("Reconstruction complete");
+      expect(savedSessionInTab()).toBeNull();
+    },
+  );
+
+  it.each([true, false])(
+    "starts one reconstruction poller when manual and agent Finish race (agent first: %s)",
+    async (agentFirst) => {
+      const mounted = await startSuccessfulSession({
+        agentTurnPollIntervalMs: 0,
+        agentTurnPollMaxAttempts: 3,
+      });
+      stubCanvasContext();
+      setVideoDimensions(mounted.cameraPreview, 640, 480);
+
+      const realFetch = globalThis.fetch.bind(globalThis);
+      let acceptedUploads = 0;
+      let reconstructionCalls = 0;
+      const finalAgentResolvers: Array<(response: Response) => void> = [];
+      const finishResolvers: Array<(response: Response) => void> = [];
+      const jsonResponse = (body: unknown, status = 200): Response =>
+        new Response(JSON.stringify(body), {
+          status,
+          headers: { "content-type": "application/json" },
+        });
+      const finishedMessage = () =>
+        jsonResponse({ finished: true, fallback_reason: null, message: "Finishing." });
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+          const url =
+            typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+          if (url.includes("/frames")) {
+            acceptedUploads += 1;
+            return realFetch(input, init);
+          }
+          if (url.includes("/agent-message")) {
+            if (acceptedUploads >= DEFAULT_ORBIT.length) {
+              return new Promise<Response>((resolve) => {
+                finalAgentResolvers.push(resolve);
+              });
+            }
+            return Promise.resolve(
+              jsonResponse({ finished: false, fallback_reason: null, message: "Continue." }),
+            );
+          }
+          if (url.endsWith("/finish")) {
+            return new Promise<Response>((resolve) => {
+              finishResolvers.push(resolve);
+            });
+          }
+          if (url.includes("/reconstruction")) {
+            reconstructionCalls += 1;
+            return Promise.resolve(
+              jsonResponse({
+                status: "complete",
+                glb_url: "https://example.test/model.glb",
+                reference_tier_used: "charuco_board",
+                metric: true,
+                observed_fraction: 0.9,
+                warnings: [],
+              }),
+            );
+          }
+          return realFetch(input, init);
+        }),
+      );
+
+      for (let index = 0; index < DEFAULT_ORBIT.length; index += 1) {
+        const slot = DEFAULT_ORBIT[index];
+        if (slot === undefined) throw new Error("test setup: orbit slot missing");
+        dispatchOrientation(slot.azimuthDeg, 90 - slot.elevationDeg, 0);
+        await vi.waitFor(() => {
+          if (mounted.captureButton.disabled) throw new Error("still disabled");
+        });
+        await captureAndWaitForStatus(mounted, new RegExp(`frame ${String(index)}`, "i"));
+      }
+      await vi.waitFor(() => {
+        expect(finalAgentResolvers.length).toBe(1);
+        expect(mounted.finishButton.disabled).toBe(false);
+      });
+      mounted.finishButton.click();
+      await vi.waitFor(() => {
+        expect(finishResolvers.length).toBe(1);
+      });
+
+      const resolveAgent = finalAgentResolvers[0];
+      const resolveFinish = finishResolvers[0];
+      if (!resolveAgent || !resolveFinish) throw new Error("missing request resolver");
+      const manualResponse = () =>
+        jsonResponse(
+          { session_id: mounted.state.sessionId, order_code: "PO-1", status: "finished" },
+          202,
+        );
+      if (agentFirst) {
+        resolveAgent(finishedMessage());
+      } else {
+        resolveFinish(manualResponse());
+      }
+      await vi.waitFor(() => {
+        expect(mounted.reconstructionStatus.textContent).toContain("Reconstruction complete");
+      });
+      const firstStatus = mounted.finishStatus.textContent;
+      if (agentFirst) {
+        resolveFinish(manualResponse());
+      } else {
+        resolveAgent(finishedMessage());
+      }
+      // Let the losing request settle after the terminal result has cleared activeSession.
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 20);
+      });
+      expect(reconstructionCalls).toBe(1);
+      expect(mounted.finishStatus.textContent).toBe(firstStatus);
+      expect(mounted.finishButton.disabled).toBe(true);
+      expect(savedSessionInTab()).toBeNull();
+    },
+  );
+
+  it("recovers an upload session_already_finished response instead of forgetting the session", async () => {
+    const mounted = await startSuccessfulSession();
+    stubCanvasContext();
+    setVideoDimensions(mounted.cameraPreview, 640, 480);
+    dispatchOrientation(0, 45, 0);
+    await vi.waitFor(() => {
+      if (mounted.captureButton.disabled) throw new Error("still disabled");
+    });
+
+    const realFetch = globalThis.fetch.bind(globalThis);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.includes("/frames")) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                code: "session_already_finished",
+                message: "The session is already finished.",
+              }),
+              { status: 422, headers: { "content-type": "application/json" } },
+            ),
+          );
+        }
+        if (url.includes("/reconstruction")) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ status: "pending" }), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            }),
+          );
+        }
+        return realFetch(input, init);
+      }),
+    );
+
+    mounted.captureButton.click();
+    await vi.waitFor(() => {
+      if (!mounted.finishStatus.textContent.includes("already finished")) {
+        throw new Error("recovery transition not observed");
+      }
+    });
+
+    expect(mounted.trackStopSpy).toHaveBeenCalled();
+    expect(mounted.state.sessionId).not.toBeNull();
+    expect(mounted.captureButton.disabled).toBe(true);
+    expect(mounted.finishButton.disabled).toBe(true);
+    expect(savedSessionInTab()?.phase).toBe("finished");
+  });
+
+  it("recovers a manual Finish race when the agent already finished the session", async () => {
+    const mounted = await startSuccessfulSession();
+    await uploadAcceptedFrame(mounted.state.sessionId as string);
+    await uploadAcceptedFrame(mounted.state.sessionId as string);
+    await uploadAcceptedFrame(mounted.state.sessionId as string);
+
+    const realFetch = globalThis.fetch.bind(globalThis);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("/finish")) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                code: "session_already_finished",
+                message: "The session is already finished.",
+              }),
+              { status: 409, headers: { "content-type": "application/json" } },
+            ),
+          );
+        }
+        if (url.includes("/reconstruction")) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ status: "pending" }), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            }),
+          );
+        }
+        return realFetch(input, init);
+      }),
+    );
+
+    mounted.finishButton.click();
+    await vi.waitFor(() => {
+      if (!mounted.finishStatus.textContent.includes("already finished")) {
+        throw new Error("finish race recovery not observed");
+      }
+    });
+
+    expect(mounted.trackStopSpy).toHaveBeenCalled();
+    expect(mounted.captureButton.disabled).toBe(true);
+    expect(mounted.finishButton.disabled).toBe(true);
+    expect(savedSessionInTab()?.phase).toBe("finished");
+  });
+
+  it("recovers an expo manual Finish whose successful response was lost", async () => {
+    const mounted = await startSuccessfulSession();
+    const sid = mounted.state.sessionId as string;
+    await uploadAcceptedFrame(sid);
+    await uploadAcceptedFrame(sid);
+    await uploadAcceptedFrame(sid);
+
+    const realFetch = globalThis.fetch.bind(globalThis);
+    let finishCalls = 0;
+    let polls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("/finish")) {
+          finishCalls += 1;
+          if (finishCalls === 1) {
+            // The service committed Finish, but the response never reached the phone.
+            return Promise.reject(new TypeError("Network connection lost"));
+          }
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                code: "session_already_finished",
+                message: "The session is already finished.",
+              }),
+              { status: 409, headers: { "content-type": "application/json" } },
+            ),
+          );
+        }
+        if (url.includes("/reconstruction")) {
+          polls += 1;
+          return Promise.resolve(
+            new Response(JSON.stringify({ status: "pending" }), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            }),
+          );
+        }
+        return realFetch(input, init);
+      }),
+    );
+
+    mounted.finishButton.click();
+    await vi.waitFor(() => {
+      expect(mounted.finishStatus.textContent).toContain("Could not finish session");
+      expect(mounted.finishButton.disabled).toBe(false);
+    });
+    expect(finishCalls).toBe(1);
+    expect(polls).toBe(0);
+
+    mounted.finishButton.click();
+    await vi.waitFor(() => {
+      expect(mounted.finishStatus.textContent).toContain("already finished");
+      expect(polls).toBeGreaterThan(0);
+    });
+    expect(finishCalls).toBe(2);
+    expect(mounted.trackStopSpy).toHaveBeenCalled();
+    expect(mounted.captureButton.disabled).toBe(true);
+    expect(mounted.finishButton.disabled).toBe(true);
+    expect(savedSessionInTab()?.phase).toBe("finished");
+  });
+
   it("keeps the assistant panel hidden when today's real-style service has no agent route", async () => {
     const mounted = await startSuccessfulSession();
     stubCanvasContext();
@@ -1498,6 +2296,49 @@ describe("mountAppShell", () => {
 
     const panel = document.getElementById("shell-agent-conversation");
     expect(panel?.hidden).toBe(true);
+    expect(document.getElementById("shell-agent-caption")?.hidden).toBe(true);
+  });
+
+  it("shows the assistant's latest message as a caption inside the viewfinder (C-28)", async () => {
+    const mounted = await startSuccessfulSession();
+    stubCanvasContext();
+    setVideoDimensions(mounted.cameraPreview, 640, 480);
+    dispatchOrientation(0, 45, 0);
+    await vi.waitFor(() => {
+      if (mounted.captureButton.disabled) throw new Error("still disabled");
+    });
+
+    const caption = document.getElementById("shell-agent-caption");
+    expect(caption?.parentElement?.id).toBe("shell-viewfinder");
+    expect(caption?.hidden).toBe(true);
+
+    const realFetch = globalThis.fetch.bind(globalThis);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.includes("/agent-message")) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                finished: false,
+                fallback_reason: null,
+                message: "Walk a quarter turn to your left.",
+              }),
+              { status: 200, headers: { "content-type": "application/json" } },
+            ),
+          );
+        }
+        return realFetch(input, init);
+      }),
+    );
+
+    await captureAndWaitForStatus(mounted, /accepted/i);
+    await vi.waitFor(() => {
+      if (caption?.hidden !== false) throw new Error("caption not shown");
+    });
+    expect(caption?.textContent).toBe("Walk a quarter turn to your left.");
   });
   it("drops an older agent reply that arrives after a newer reply for the same session", async () => {
     const mounted = await startSuccessfulSession();
@@ -1697,6 +2538,89 @@ describe("mountAppShell", () => {
     expect(savedSessionInTab()?.sessionId).toBe(originalSessionId);
   });
 
+  it.each([true, false])(
+    "A-15: Continue recovers a completed orbit without a new photo (already finished: %s)",
+    async (alreadyFinished) => {
+      const { trackStopSpy } = stubGrantedCamera();
+      stubGyroPermission("granted");
+      const sessionId = "sess_reload_agent";
+      saveCaptureSession(browserSessionStorage(), {
+        sessionId,
+        orderCode: "PO-48213-A",
+        phase: "capturing",
+        acceptedFrameCount: DEFAULT_ORBIT.length,
+        acceptedGyro: DEFAULT_ORBIT.map((slot) => ({
+          alpha: slot.azimuthDeg,
+          beta: 90 - slot.elevationDeg,
+          gamma: 0,
+        })),
+      });
+      let agentCalls = 0;
+      let reconstructionCalls = 0;
+      let writeCalls = 0;
+      const realFetch = globalThis.fetch.bind(globalThis);
+      const jsonResponse = (body: unknown): Response =>
+        new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+          const url =
+            typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+          if (init?.method === "POST") {
+            writeCalls += 1;
+          }
+          if (url.endsWith(`/${sessionId}/agent-message`)) {
+            agentCalls += 1;
+            return Promise.resolve(
+              jsonResponse({
+                finished: alreadyFinished || agentCalls > 1,
+                fallback_reason: null,
+                message: "Finishing.",
+              }),
+            );
+          }
+          if (url.endsWith(`/${sessionId}/reconstruction`)) {
+            reconstructionCalls += 1;
+            return Promise.resolve(
+              jsonResponse({
+                status: "complete",
+                glb_url: "https://example.test/model.glb",
+                reference_tier_used: "charuco_board",
+                metric: true,
+                observed_fraction: 0.9,
+                warnings: [],
+              }),
+            );
+          }
+          return realFetch(input, init);
+        }),
+      );
+
+      const reloaded = mount({
+        agentTurnPollIntervalMs: 0,
+        agentTurnPollMaxAttempts: 3,
+        agentRecoveryPollMaxAttempts: 0,
+      });
+      resumeElements().continueButton.click();
+
+      await vi.waitFor(() => {
+        expect(reloaded.reconstructionStatus.textContent).toContain("Reconstruction complete");
+      });
+      expect(reloaded.state.sessionId).toBe(sessionId);
+      expect(coveredCountText()).toBe("Covered: 13/13");
+      expect(agentCalls).toBe(alreadyFinished ? 1 : 2);
+      expect(reconstructionCalls).toBe(1);
+      expect(writeCalls).toBe(0);
+      expect(trackStopSpy).toHaveBeenCalled();
+      expect(reloaded.captureButton.disabled).toBe(true);
+      expect(reloaded.finishButton.disabled).toBe(true);
+      expect(savedSessionInTab()).toBeNull();
+    },
+  );
+
   it("C-24: Start new drops the saved session", async () => {
     await startSuccessfulSession();
     mount();
@@ -1846,5 +2770,395 @@ describe("mountAppShell", () => {
 
     expect(mounted.state.sessionId).not.toBeNull();
     expect(window.sessionStorage.getItem(CAPTURE_SESSION_STORAGE_KEY)).toBeNull();
+  });
+
+  // C-26: the viewfinder's frame colour and the round shutter.
+  function viewfinderGuidance(): string | undefined {
+    return document.getElementById("shell-viewfinder")?.dataset.guidance;
+  }
+
+  it("C-26: the viewfinder frame is idle before the first photo, then follows far, near and on-target", async () => {
+    const mounted = await startSuccessfulSession();
+    stubCanvasContext();
+    setVideoDimensions(mounted.cameraPreview, 640, 480);
+    // alpha 0, beta 45 -> heading 0, elevation 45: DEFAULT_ORBIT's slot 0.
+    dispatchOrientation(0, 45, 0);
+    await vi.waitFor(() => {
+      if (mounted.captureButton.disabled) throw new Error("still disabled");
+    });
+    expect(viewfinderGuidance()).toBe("idle");
+
+    await captureAndWaitForStatus(mounted, /accepted/i);
+    // Next target is slot 1 (azimuth 45); the live reading is still at 0, 45 degrees away.
+    expect(viewfinderGuidance()).toBe("far");
+
+    dispatchOrientation(20, 45, 0);
+    expect(viewfinderGuidance()).toBe("near");
+
+    dispatchOrientation(45, 45, 0);
+    expect(viewfinderGuidance()).toBe("on-target");
+  });
+
+  it("C-26: the shutter is inside the viewfinder and keeps its id and accessible name", () => {
+    const mounted = mount();
+    expect(mounted.captureButton.closest("#shell-viewfinder")).not.toBeNull();
+    expect(mounted.captureButton.getAttribute("aria-label")).toBe("Capture frame");
+    expect(mounted.captureButton.textContent.trim()).toBe("Capture frame");
+    expect(mounted.captureButton.disabled).toBe(true);
+    expect(document.querySelector("#shell-viewfinder #shell-gyro-overlay")).not.toBeNull();
+  });
+
+  // C-27: auto-capture. The clock is injected; orientation events are dispatched by hand, as a
+  // phone would deliver them. The switch is off by default (#436), so these sessions turn it on,
+  // as the person capturing would, unless a test says otherwise.
+  function autoCaptureToggle(): HTMLInputElement {
+    const toggle = document.getElementById("shell-auto-capture");
+    if (!(toggle instanceof HTMLInputElement)) throw new Error("test: toggle missing");
+    return toggle;
+  }
+
+  async function startAutoSession(
+    firstPhotoBeta = 45,
+    { autoOn = true }: { autoOn?: boolean } = {},
+  ): Promise<{
+    mounted: Awaited<ReturnType<typeof startSuccessfulSession>>;
+    clock: { t: number };
+    canvas: ReturnType<typeof stubCanvasContext>;
+  }> {
+    const clock = { t: 0 };
+    const mounted = await startSuccessfulSession({ now: () => clock.t });
+    // Left alone when autoOn is false, so a test can see the default.
+    if (autoOn) autoCaptureToggle().checked = true;
+    const canvas = stubCanvasContext();
+    setVideoDimensions(mounted.cameraPreview, 640, 480);
+    // alpha 0, beta 45 by default: DEFAULT_ORBIT's slot 0. The first photo is a tap.
+    dispatchOrientation(0, firstPhotoBeta, 0);
+    await vi.waitFor(() => {
+      if (mounted.captureButton.disabled) throw new Error("still disabled");
+    });
+    await captureAndWaitForStatus(mounted, /accepted/i);
+    await vi.waitFor(() => {
+      if (mounted.captureButton.disabled) throw new Error("upload still in flight");
+    });
+    return { mounted, clock, canvas };
+  }
+
+  function holdAt(
+    clock: { t: number },
+    alpha: number,
+    fromMs: number,
+    untilMs: number,
+    beta = 45,
+  ): void {
+    for (let t = fromMs; t <= untilMs; t += 100) {
+      clock.t = t;
+      dispatchOrientation(alpha, beta, 0);
+    }
+  }
+
+  function frameUploads(fetchSpy: MockInstance<typeof fetch>): number {
+    return fetchSpy.mock.calls.filter(([url]) => typeof url === "string" && url.includes("/frames"))
+      .length;
+  }
+
+  it("C-27: after the first tapped photo, holding on the next target takes the next photo by itself", async () => {
+    const { mounted, clock } = await startAutoSession();
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    expect(coveredCountText()).toMatch(/^Covered: 1\//);
+
+    // Slot 1 is azimuth 45. 500 ms of holding is not enough.
+    holdAt(clock, 45, 1000, 1500);
+    expect(frameUploads(fetchSpy)).toBe(0);
+    expect(overlayStatusText()).toMatch(/hold steady/i);
+
+    holdAt(clock, 45, 1600, 1600);
+    await vi.waitFor(() => {
+      if (!/^Covered: 2\//.test(coveredCountText() ?? "")) throw new Error("not yet covered");
+    });
+    expect(frameUploads(fetchSpy)).toBe(1);
+    expect(mounted.captureStatus.textContent).toMatch(/^Auto: .*accepted/i);
+  });
+
+  // The C-26 device-check bug (2026-11-20): after a first photo taken high, the frame went green
+  // at about 58 deg, and auto-capture took a photo every 1.5 s that coverage credited to the
+  // already-covered 70 deg slot, so the count never moved.
+  it("C-27: does not fire where the photo would count for an already-covered slot", async () => {
+    // beta 12 = elevation 78: the first photo covers the 70 deg slot, the next target is slot 0.
+    const { clock } = await startAutoSession(12);
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    expect(coveredCountText()).toMatch(/^Covered: 1\//);
+
+    // beta 32 = elevation 58, within 15 deg of both rings. Held for 3 s: nothing.
+    holdAt(clock, 0, 1000, 4000, 32);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(frameUploads(fetchSpy)).toBe(0);
+    expect(document.getElementById("shell-viewfinder")?.dataset.guidance).toBe("near");
+
+    // beta 40 = elevation 50: credited to slot 0, so it goes green and fires once.
+    holdAt(clock, 0, 4100, 4800, 40);
+    await vi.waitFor(() => {
+      if (!/^Covered: 2\//.test(coveredCountText() ?? "")) throw new Error("not yet covered");
+    });
+    expect(frameUploads(fetchSpy)).toBe(1);
+  });
+
+  it("C-27: never fires before the first photo, however long the phone is held", async () => {
+    const clock = { t: 0 };
+    const mounted = await startSuccessfulSession({ now: () => clock.t });
+    autoCaptureToggle().checked = true;
+    stubCanvasContext();
+    setVideoDimensions(mounted.cameraPreview, 640, 480);
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    holdAt(clock, 0, 0, 5000);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(frameUploads(fetchSpy)).toBe(0);
+    expect(document.getElementById("shell-viewfinder")?.dataset.guidance).toBe("idle");
+  });
+
+  it("C-27: the switch starts off, and a held on-target reading takes nothing until it is turned on", async () => {
+    const { clock } = await startAutoSession(45, { autoOn: false });
+    expect(autoCaptureToggle().checked).toBe(false);
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    holdAt(clock, 45, 1000, 5000);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(frameUploads(fetchSpy)).toBe(0);
+    expect(overlayStatusText()).toMatch(/take the photo/i);
+
+    autoCaptureToggle().checked = true;
+    holdAt(clock, 45, 5100, 5800);
+    await vi.waitFor(() => {
+      if (!/^Covered: 2\//.test(coveredCountText() ?? "")) throw new Error("not yet covered");
+    });
+    expect(frameUploads(fetchSpy)).toBe(1);
+  });
+
+  it("C-27: switched off again, holding on target takes nothing and the status says to tap", async () => {
+    const { clock } = await startAutoSession();
+    holdAt(clock, 45, 1000, 1100);
+    expect(overlayStatusText()).toMatch(/hold steady/i);
+    autoCaptureToggle().checked = false;
+    autoCaptureToggle().dispatchEvent(new Event("change"));
+    // Updated by the switch itself, before the phone moves again.
+    expect(overlayStatusText()).toMatch(/take the photo/i);
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    holdAt(clock, 45, 1200, 5000);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(frameUploads(fetchSpy)).toBe(0);
+    expect(overlayStatusText()).toMatch(/take the photo/i);
+  });
+
+  it("C-27: never starts a second capture while an upload is still in flight", async () => {
+    const { clock } = await startAutoSession();
+    const realFetch = globalThis.fetch;
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      if (typeof input === "string" && input.includes("/frames")) {
+        return new Promise<Response>(() => undefined); // never settles: the upload hangs
+      }
+      return realFetch(input, init);
+    });
+    holdAt(clock, 45, 1000, 1600);
+    await vi.waitFor(() => {
+      if (frameUploads(fetchSpy) === 0) throw new Error("first auto upload not started");
+    });
+    // Well past both the hold and the retry gap, 5 degrees over: still on target, and far enough
+    // from the hanging frame (2 degree duplicate threshold) that the duplicate gate would pass it.
+    // Only the shutter-enabled guard (no upload in flight) can stop this second capture.
+    holdAt(clock, 50, 1700, 8000);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(frameUploads(fetchSpy)).toBe(1);
+  });
+
+  // #420 review (@dalwalyk): a failed automatic upload used to be retried every retry gap for as
+  // long as the phone stayed on target.
+  it("C-27: an automatic photo the server rejects turns auto-capture off instead of retrying", async () => {
+    const { mounted, clock } = await startAutoSession();
+    stub.rejectNextFrame();
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    holdAt(clock, 45, 1000, 1600);
+    await vi.waitFor(() => {
+      if (autoCaptureToggle().checked) throw new Error("auto still on");
+    });
+    expect(mounted.captureStatus.textContent).toMatch(/^Auto: .*Auto-capture is off now/);
+    // The phone hasn't moved since the failure, and the on-target line already says to tap.
+    expect(overlayStatusText()).toMatch(/take the photo/i);
+    await vi.waitFor(() => {
+      if (mounted.captureButton.disabled) throw new Error("upload still in flight");
+    });
+    holdAt(clock, 45, 1700, 9000);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(frameUploads(fetchSpy)).toBe(1);
+    expect(coveredCountText()).toMatch(/^Covered: 1\//);
+  });
+
+  it("C-27: an automatic photo that can't reach the server turns auto-capture off instead of retrying", async () => {
+    const { mounted, clock } = await startAutoSession();
+    const realFetch = globalThis.fetch;
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      if (typeof input === "string" && input.includes("/frames")) {
+        return Promise.reject(new TypeError("Failed to fetch"));
+      }
+      return realFetch(input, init);
+    });
+    holdAt(clock, 45, 1000, 1600);
+    await vi.waitFor(() => {
+      if (autoCaptureToggle().checked) throw new Error("auto still on");
+    });
+    expect(mounted.captureStatus.textContent).toMatch(
+      /^Auto: Could not upload frame.*Auto-capture is off now/,
+    );
+    await vi.waitFor(() => {
+      if (mounted.captureButton.disabled) throw new Error("upload still in flight");
+    });
+    holdAt(clock, 45, 1700, 9000);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(frameUploads(fetchSpy)).toBe(1);
+  });
+
+  // #420 review, round 2 (@dalwalyk): when the session is gone, the message must not offer a tap
+  // or auto-capture, since neither can help.
+  it("C-27: an automatic photo on a session that's gone turns auto-capture off without offering a retry", async () => {
+    const { mounted, clock } = await startAutoSession();
+    const realFetch = globalThis.fetch;
+    vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      if (typeof input === "string" && input.includes("/frames")) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ code: "session_not_found", message: "Not Found" }), {
+            status: 422,
+            headers: { "content-type": "application/json" },
+          }),
+        );
+      }
+      return realFetch(input, init);
+    });
+    holdAt(clock, 45, 1000, 1600);
+    await vi.waitFor(() => {
+      if (autoCaptureToggle().checked) throw new Error("auto still on");
+    });
+    expect(mounted.captureStatus.textContent).toMatch(
+      /start a new session\. Auto-capture is off now\.$/,
+    );
+    expect(mounted.captureStatus.textContent).not.toMatch(/tap to retry/);
+  });
+
+  // #420 review, round 2 (@dalwalyk): a tapped photo that failed to upload was retried once by
+  // auto-capture 1.5 s later before the switch went off.
+  it("C-27: a tapped photo that fails to upload turns auto-capture off too", async () => {
+    const { mounted, clock } = await startAutoSession();
+    const realFetch = globalThis.fetch;
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      if (typeof input === "string" && input.includes("/frames")) {
+        return Promise.reject(new TypeError("Failed to fetch"));
+      }
+      return realFetch(input, init);
+    });
+    holdAt(clock, 45, 1000, 1100);
+    mounted.captureButton.click();
+    await vi.waitFor(() => {
+      if (autoCaptureToggle().checked) throw new Error("auto still on");
+    });
+    expect(mounted.captureStatus.textContent).toMatch(
+      /^Could not upload frame.*Auto-capture is off now/,
+    );
+    await vi.waitFor(() => {
+      if (mounted.captureButton.disabled) throw new Error("upload still in flight");
+    });
+    holdAt(clock, 45, 1200, 9000);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(frameUploads(fetchSpy)).toBe(1);
+  });
+
+  // #420 review (@dalwalyk): a tap the gate rejected could be followed ~16 ms later by an
+  // automatic photo, overwriting the person's own rejection message.
+  it("C-27: a tap restarts auto-capture's hold and retry gap", async () => {
+    const { mounted, clock, canvas } = await startAutoSession();
+    const flat = sharpWellExposedImageData();
+    flat.data.fill(128);
+    canvas.setImageData(flat);
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    holdAt(clock, 45, 1000, 1500);
+    mounted.captureButton.click();
+    expect(mounted.captureStatus.textContent).toMatch(/^Frame rejected/);
+    // Past the 0.6 s hold that started at 1000 ms, but within 1.5 s of the tap.
+    holdAt(clock, 45, 1600, 2900);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(mounted.captureStatus.textContent).toMatch(/^Frame rejected/);
+    expect(frameUploads(fetchSpy)).toBe(0);
+  });
+
+  // #420 review, round 2 (@dalwalyk): the case the fix is for -- a reading before the grant, then
+  // the grant. Capture waits for a reading that arrives after it.
+  it("C-27: a reading before the gyro grant doesn't count once permission is granted", async () => {
+    stubGrantedCamera();
+    stubGyroPermission("granted");
+    const { state, orderCode, button, cameraStatus, gyroStatus, captureButton } = mount();
+    dispatchOrientation(0, 45, 0);
+    orderCode.value = "PO-48213-A";
+    button.click();
+    await vi.waitFor(() => {
+      if (cameraStatus.textContent !== "Camera started.") throw new Error("still pending");
+    });
+    await vi.waitFor(() => {
+      if (gyroStatus.textContent === "") throw new Error("gyro still pending");
+    });
+    expect(state.latestGyro).toBeNull();
+    expect(captureButton.disabled).toBe(true);
+    dispatchOrientation(10, 45, 0);
+    expect(state.latestGyro).not.toBeNull();
+    expect(captureButton.disabled).toBe(false);
+  });
+
+  // #420 review (@dalwalyk): the overlay listens from page load, so a reading before the motion
+  // permission was granted used to count as the shell's gyro reading.
+  it("C-27: a reading before the gyro is granted doesn't enable capture", async () => {
+    stubGrantedCamera();
+    stubGyroPermission("denied");
+    const { state, orderCode, button, cameraStatus, captureButton } = mount();
+    dispatchOrientation(0, 45, 0);
+    orderCode.value = "PO-48213-A";
+    button.click();
+    await vi.waitFor(() => {
+      if (cameraStatus.textContent !== "Camera started.") throw new Error("still pending");
+    });
+    dispatchOrientation(10, 45, 0);
+    expect(state.latestGyro).toBeNull();
+    expect(captureButton.disabled).toBe(true);
+  });
+
+  it("C-27: an automatic frame the gate rejects says so, uploads nothing and leaves coverage alone", async () => {
+    const { mounted, clock, canvas } = await startAutoSession();
+    const flat = sharpWellExposedImageData();
+    flat.data.fill(128);
+    canvas.setImageData(flat);
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    holdAt(clock, 45, 1000, 1600);
+    await vi.waitFor(() => {
+      if (!/^Auto: Frame rejected/.test(mounted.captureStatus.textContent)) {
+        throw new Error("no automatic rejection yet");
+      }
+    });
+    expect(mounted.captureStatus.textContent).toMatch(/blur/i);
+    expect(frameUploads(fetchSpy)).toBe(0);
+    expect(coveredCountText()).toMatch(/^Covered: 1\//);
+  });
+
+  it("C-26: Finish session is the large primary button and keeps its id and name", () => {
+    const mounted = mount();
+    expect(mounted.finishButton.classList.contains("primary-action")).toBe(true);
+    expect(mounted.finishButton.textContent.trim()).toBe("Finish session");
+    expect(mounted.finishButton.disabled).toBe(true);
+  });
+});
+
+// C-29: story IDs are the team's bookkeeping, not something an expo visitor should read. The
+// headings carried "(C-04)", "(C-10)" and "(C-11)" from the stories that built each section.
+// Checked on the rendered text, not the raw template, so ids and class names don't count.
+describe("APP_SHELL_HTML visible text (C-29)", () => {
+  it("shows no story ID to the person capturing", () => {
+    const container = document.createElement("div");
+    container.innerHTML = APP_SHELL_HTML;
+    const visibleText = container.textContent;
+
+    expect(visibleText).toContain("Finish session");
+    expect(visibleText).not.toMatch(/\b[A-Z]-\d{2}\b/);
   });
 });
