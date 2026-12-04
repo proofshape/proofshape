@@ -52,6 +52,7 @@ from recon.agent_policy import (
     next_action,
 )
 from recon.agent_tools import (
+    FinishResult,
     ToolResult,
     check_frame,
     coverage_report,
@@ -227,6 +228,7 @@ def run_agent_turn(
     timeout_s: float = DEFAULT_TIMEOUT_S,
     max_repeated_calls: int = DEFAULT_MAX_REPEATED_CALLS,
     now: Callable[[], float] = time.monotonic,
+    finish: Callable[..., FinishResult] = finish_session,
 ) -> AgentLoopResult:
     """Run the agent for one turn: up to `max_steps` model calls, executing whatever tool each
     one asks for, until it is done, asks to finish the session, or falls back (see module
@@ -260,7 +262,7 @@ def run_agent_turn(
                     "Keep going -- more of the part still needs to be photographed."
                 )
             else:
-                result = finish_session(
+                result = finish(
                     store, session_id, schedule_reconstruction, min_frames=min_frames
                 )
                 finished = result.ok
@@ -308,7 +310,7 @@ def run_agent_turn(
                         message="More coverage is required before automatic finish.",
                         transcript=tuple(history),
                     )
-                result = finish_session(
+                result = finish(
                     store, session_id, schedule_reconstruction, min_frames=min_frames
                 )
                 message = decision.message

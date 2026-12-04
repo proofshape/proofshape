@@ -3079,3 +3079,38 @@ reliable 2% substitution detection. R-42 is complete as wiring only; the warning
 live and must not be relied upon for scale accuracy or substitution. See [issue #456](https://github.com/proofshape/proofshape/issues/456).
 **Next:** C-21 public deployment preparation, with the team to settle interim handling of
 the diagnostic before public use; X-03 still waits for G-12 and may use verified shape evidence.
+
+## 2026-12-02 — I-18 Done: a CAD pose that leaves the board is flagged (PR #476)
+
+**Who:** @TabeenRaoof; claim #475 approved by @dalwalyk.
+**Result:** 2.5 h actual (est 4). `refine` fits six parameters and nothing checked the result
+against the board, so a fit could lift or sink the CAD and hide a part of the wrong height. On
+the review's synthetic check, parts 6 mm too tall Passed at a 4 mm tolerance with the CAD base
+6 mm above the board, and on Linux a part 9 mm too short Passed with it 9 mm below.
+`check_ambiguity` now flags a best pose more than 3.5 mm off the board plane or tilted more than
+4.5 degrees, with reason `registration_off_board`, and the verdict returns Rescan. No wrong-height
+synthetic part Passes and no Fail changes; on 30 real captures the check fires on none (deepest
+good run -2.59 mm). It bounds what the fit can hide to 3.5 mm rather than removing it.
+Found on the way: the same synthetic input registers differently on macOS and Linux; the cause
+isn't established.
+**Next:** a second member's clean-checkout re-run. Merge before the Dec 3–4 freeze to be served
+at the expo; the AWS image needs a rebuild to pick it up (@mbj1994). On `main`, s-04 lying on its
+other triangular face returns Rescan since I-16, so at the expo it lies on its CAD's down face.
+
+## 2026-12-02 — C-28 Done: the assistant's latest message inside the viewfinder (PR #474)
+
+**Who:** @TabeenRaoof; reviewed by @dalwalyk (approved) and @mbj1994 (no defects; approval held
+for the clean-checkout run). Claim #472.
+**Result:** 3 h actual (est 1). The capture assistant's latest message shows as a caption inside
+the viewfinder, where the person capturing is looking; C-22's panel stays the accessible log.
+@mbj1994's review of #473 found that on short previews the caption covered the arrow (by 24–52 px
+in Chrome at phone sizes, and the chips in landscape). The caption is now fitted to the preview:
+up to three lines above the shutter on a tall preview, a column beside it in landscape, hidden
+where nothing fits, and hidden under "Orbit complete". 416 capture tests pass; checked on an
+iPhone in portrait (sess_5216bb4622da, Pass) and in landscape (sess_b4d957d15ad5). No message,
+contract or server change.
+#473 was merged into the claim branch rather than `main`, after the claim had merged, because a
+stacked PR targets its base branch; the work reached `main` through #474. Merged as `3cfc5b7`.
+**Next:** a second member's clean-checkout run of the capture checks on `main` (definition of
+done), still owed; @mbj1994 asked @dalwalyk. The capture app is published to GitHub Pages from
+`main` by the Capture Pages workflow; the AWS image is unaffected.

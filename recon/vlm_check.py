@@ -18,6 +18,8 @@ from typing import Any, Literal
 from httpx import TimeoutException
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from recon.expo_limits import GeminiBudgetRefused
+
 MODEL = "gemini-3.5-flash-lite"
 REQUEST_TIMEOUT_S = 30.0
 JOIN_TIMEOUT_S = 5.0
@@ -357,6 +359,8 @@ class VlmSupervisor:
         try:
             response = self._inspector(frame_path, reference_path)
             result = parse_response(index, response)
+        except GeminiBudgetRefused:
+            result = unchecked(index, "expo_budget_refused")
         except (TimeoutError, TimeoutException):
             result = unchecked(index, "api_timeout")
         except OSError:
@@ -418,6 +422,12 @@ class VlmSupervisor:
             }
             atomic_json(session_dir / "vlm_checks.json", report)
         return report
+
+    def has_pending(self, session_dir: Path) -> bool:
+        """A timed-out join does not mean the worker has actually drained."""
+        session_dir = Path(session_dir).resolve()
+        with self._lock:
+            return any(path.is_relative_to(session_dir) for path in self._pending)
 
     def close(self) -> None:
         with self._lock:

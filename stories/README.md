@@ -462,6 +462,8 @@ Full detail in each story file.
 | [R-40](R/R-40.md) | Mesh cleanup always terminates and always returns a manifold mesh | 4 h | R-27, R-30 | Done | @dalwalyk |
 | [C-26](C/C-26.md) | Capture viewfinder: a visible guidance arrow, an on-target frame colour, a round shutter | 2 h | C-07, C-09 | Done | @TabeenRaoof |
 | [C-27](C/C-27.md) | Auto-capture: take the photo when the phone is on target and steady (freeze exception, off by default) | 3 h | C-26, C-06 | Done | @TabeenRaoof |
+| [C-28](C/C-28.md) | The capture assistant's latest message, shown inside the viewfinder | 1 h | C-22, C-26, A-15 | Done | @TabeenRaoof |
+| [C-29](C/C-29.md) | The report reads on a phone, and the capture page drops its developer text (freeze exception asked) | 1 h | C-15, C-26 | Done | @TabeenRaoof |
 
 ---
 
@@ -548,6 +550,7 @@ it took much of the wall error with it, on seven of the ten parts.
 | [R-44](R/R-44.md) | Fusion re-anchors each photo to its own board corners, sideways as well as in height and tilt | 6 h | R-23, R-30, R-38 | Done | @dalwalyk |
 | [I-15](I/I-15.md) | The CAD pose holds when the model contains surface that isn't the part | 6 h | I-05, I-13 | Done | @dalwalyk |
 | [I-16](I/I-16.md) | A part lying on a different face from its CAD is flagged, not served as a clean pose | 4 h | I-15 | Done | @dalwalyk |
+| [I-18](I/I-18.md) | A CAD pose that leaves the board is flagged, not served as a clean pose | 4 h | I-15, I-16 | Done | @TabeenRaoof |
 | [G-13](G/G-13.md) | The verdict's floors and outline margin, measured on what the verdict measures | 5 h | R-44, I-15 | Done | @dalwalyk |
 
 
@@ -578,7 +581,7 @@ These stories keep the lane their work lives in. This section only groups them, 
 
 | ID | Story | Est | Depends on | State | Owner |
 |---|---|---|---|---|---|
-| [G-15](G/G-15.md) | The calipered parts, captured through the app, read as their photographs do | 4 h | nothing | Claimed | @TabeenRaoof |
+| [G-15](G/G-15.md) | The calipered parts, captured through the app, read as their photographs do | 4 h | nothing | Done | @TabeenRaoof |
 | [I-17](I/I-17.md) | Why g05_02's walls read worse after I-15, and why `main`'s s-05 pose sits off its walls | 4 h | nothing | Done | @dalwalyk |
 
 ---
@@ -635,7 +638,7 @@ Full detail in each story file.
 | [C-18](C/C-18.md) | Device testing: the capture path on one iPhone | 3 h | C-13, C-20 | Done | @dalwalyk |
 | [C-21](C/C-21.md) | Host the capture app: CI build, GitHub Pages from main, O-005 answered | 4 h | C-13 | Claimed | @mbj1994 |
 | [C-22](C/C-22.md) | Agent conversation view | 6 h | A-07 | Done | @mbj1994 |
-| [C-23](C/C-23.md) | Device testing: the capture path on an Android phone | 2 h | C-13, C-20 | Ready | _unclaimed_ |
+| [C-23](C/C-23.md) | Device testing: the capture path on an Android phone | 2 h | C-13, C-20 | Claimed | @mbj1994 |
 
 ---
 

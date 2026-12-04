@@ -7,8 +7,30 @@ export interface AgentConversationHandle {
   clear: () => void;
 }
 
-export function mountAgentConversation(container: HTMLElement): AgentConversationHandle {
+// `caption`, when given, is a line inside the camera viewfinder that shows only the latest
+// message, so the supplier sees it without scrolling. It is aria-hidden: the log below already
+// announces each message to a screen reader, and a second live region would repeat it.
+// `layoutCaption`, when given, runs each time the caption shows a message, so its position is
+// fitted to the viewfinder as it is now (agent-caption-layout.ts).
+export function mountAgentConversation(
+  container: HTMLElement,
+  caption?: HTMLElement,
+  layoutCaption?: () => void,
+): AgentConversationHandle {
   container.hidden = true;
+  if (caption) {
+    caption.hidden = true;
+    caption.setAttribute("aria-hidden", "true");
+  }
+
+  function setCaption(text: string | undefined): void {
+    if (!caption) return;
+    caption.textContent = text ?? "";
+    caption.hidden = !text;
+    if (text) {
+      layoutCaption?.();
+    }
+  }
   container.innerHTML = `
     <section aria-labelledby="agent-conversation-title">
       <h2 id="agent-conversation-title">Capture assistant</h2>
@@ -22,6 +44,7 @@ export function mountAgentConversation(container: HTMLElement): AgentConversatio
 
   function clear(): void {
     container.hidden = true;
+    setCaption(undefined);
     list.replaceChildren();
     status.textContent = "No assistant message yet.";
     delete status.dataset.agentFallbackReason;
@@ -34,6 +57,11 @@ export function mountAgentConversation(container: HTMLElement): AgentConversatio
     status.textContent =
       "Capture assistant is temporarily unavailable. Continue following the capture arrows.";
     delete status.dataset.agentFallbackReason;
+    // The caption follows a shown message: a reply with no text makes the panel visible but
+    // shows no caption, and an outage after it leaves the caption hidden too.
+    if (caption?.hidden === false) {
+      setCaption("Assistant unavailable. Keep following the arrow.");
+    }
   }
 
   function show(result: AgentMessageResult): void {
@@ -59,6 +87,7 @@ export function mountAgentConversation(container: HTMLElement): AgentConversatio
     if (!message) {
       return;
     }
+    setCaption(message);
 
     const last = list.lastElementChild;
     if (last?.textContent === message) {
