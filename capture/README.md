@@ -147,13 +147,12 @@ checks above are necessary, not sufficient. Never ship buyer/Gemini keys.
 exception; [#469](https://github.com/proofshape/proofshape/pull/469) implemented the
 bounded controls and [#471](https://github.com/proofshape/proofshape/pull/471)
 recorded the agreed caps, live Gemini lanes, narrow #456 policy and expanded
-Stage B. Nov 30 private HTTPS/GLB replay and guard evidence are recorded in C-21;
-full Stage A is still open. Follow the [agreed runbook](../docs/c21-expo-runbook.md).
+Stage B. Private Stage A evidence and its reviewer-accepted limitations, Dec 3 hosted Stage B device checks, and Stage C rollback are recorded in C-21. A subsequent expo window is not authorized by story completion. Follow the [agreed runbook](../docs/c21-expo-runbook.md).
 After A and both teammates' agreement, Stage B requires supervised iPhone and
 Android Chrome sessions on different networks, sequential, with up to two optional
 staff sessions within the same caps. Stage C and second-member verification are
 required before separately authorized expo use. Reuse verified evidence where
 unchanged; recheck the address, TLS and window credentials and arm automatic stop
-on every restart. Revoke ingress access first, disable four flags, remove stale
+on every restart. Before publishing a new bundle, privately verify prior token rejection (HTTP 401), prior schedule removal and host cleanup; retain the unchanged caps and obtain separate authorization. Revoke ingress access first, disable four flags, remove stale
 configuration, rebuild fail-closed, stop EC2 and verify state/time after each
 window. Use M2/recording if any gate fails. See [C-21](../stories/C/C-21.md).
