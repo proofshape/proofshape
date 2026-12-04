@@ -1669,7 +1669,10 @@ def create_app(
             board_surface = BoardSurface(**board_surface_report)
 
             candidates = registration.global_register(model, cad_mesh)
-            ambiguity = registration.check_ambiguity(candidates, model, cad_mesh)
+            # I-18: the board surface lets the check flag a pose that leaves the board.
+            ambiguity = registration.check_ambiguity(
+                candidates, model, cad_mesh, board_surface=board_surface
+            )
 
             # R-42 / D-007: the CAD residual is a second scale source only when the
             # reconstruction actually used the nominal ChArUco pitch. Neither a missing

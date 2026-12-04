@@ -50,7 +50,7 @@ FLAT_BOARD_SURFACE = {
 }
 
 
-def _make_pipeline_runner(*, sigma_mm: float = 0.3):
+def _make_pipeline_runner(*, sigma_mm: float = 0.3, height_scale: float = 1.0):
     """A fake pipeline_runner that writes a real, fully-Observed, noise-free synthetic cube
     (I-01's generator) as the served GLB, plus a real sigma_mm.npz and a real
     fusion/tsdf_fusion.json -- everything run_post_reconstruction_measurement and getVerdict
@@ -58,6 +58,8 @@ def _make_pipeline_runner(*, sigma_mm: float = 0.3):
 
     def pipeline_runner(capture_dir: Path, artifact_dir: Path) -> dict:
         cad_vertices, cad_faces, _units = cad.load_mesh(ASYMMETRIC_PART)
+        # I-18: `height_scale` makes the served part taller or shorter than its CAD.
+        cad_vertices = cad_vertices * np.array([1.0, 1.0, height_scale])
         sample = synthetic.generate_synthetic_sample(
             cad_vertices, cad_faces, seed=0, sigma_mm=0.0, patch_fraction=0.0
         )
@@ -193,6 +195,36 @@ def test_getverdict_downgrades_to_rescan_when_vlm_checks_are_unchecked_end_to_en
     body = response.json()
     assert body["verdict"] == "Rescan"
     assert any(code.startswith("vlm_unchecked_frame_") for code in body["reason_codes"])
+
+
+def test_getverdict_rescans_a_part_whose_cad_pose_leaves_the_board(tmp_path):
+    # I-18: a part 6 mm taller than its CAD. The 6-DoF fit lifts the CAD off the board until the
+    # top faces meet, which read as a clean Pass before; the board-contact check now flags it,
+    # and the new reason code reaches the served verdict and its narrative.
+    app = service.create_app(
+        tmp_path / "sessions",
+        orders_dir=tmp_path / "orders",
+        buyer_key="buyer-secret",
+        pipeline_runner=_make_pipeline_runner(height_scale=1.3),
+        vlm_supervisor=VlmSupervisor(inspector=_clean_vlm_reply),
+    )
+    with TestClient(app) as client:
+        spec = {
+            "features": [{"name": "overall_A", "kind": "overall", "tolerance_mm": 5.0}]
+        }
+        session_id = _finish_a_session_with_cad(client, spec)
+        response = client.get(f"/v1/sessions/{session_id}/verdict")
+        record = app.state.store.load(session_id)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["verdict"] == "Rescan"
+    assert body["orientation_ambiguous"] is True
+    assert "registration_off_board" in body["reason_codes"]
+    assert "registration_orientation_ambiguous" not in body["reason_codes"]
+    assert body["regions"][0]["contributes_to_verdict"] is False
+    assert "registration_off_board" in body["narrative"]
+    assert record["ambiguity"]["reason_codes"] == ["registration_off_board"]
 
 
 def test_expo_zero_paid_provider_keeps_unchecked_vlm_rescan(tmp_path, monkeypatch):

@@ -11,6 +11,7 @@ import {
   type StoredCaptureSession,
 } from "./session-persistence.js";
 import {
+  APP_SHELL_HTML,
   C25_BLUR_DEBUG_STORAGE_KEY,
   mountAppShell,
   type AppShellOptions,
@@ -2295,6 +2296,49 @@ describe("mountAppShell", () => {
 
     const panel = document.getElementById("shell-agent-conversation");
     expect(panel?.hidden).toBe(true);
+    expect(document.getElementById("shell-agent-caption")?.hidden).toBe(true);
+  });
+
+  it("shows the assistant's latest message as a caption inside the viewfinder (C-28)", async () => {
+    const mounted = await startSuccessfulSession();
+    stubCanvasContext();
+    setVideoDimensions(mounted.cameraPreview, 640, 480);
+    dispatchOrientation(0, 45, 0);
+    await vi.waitFor(() => {
+      if (mounted.captureButton.disabled) throw new Error("still disabled");
+    });
+
+    const caption = document.getElementById("shell-agent-caption");
+    expect(caption?.parentElement?.id).toBe("shell-viewfinder");
+    expect(caption?.hidden).toBe(true);
+
+    const realFetch = globalThis.fetch.bind(globalThis);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.includes("/agent-message")) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                finished: false,
+                fallback_reason: null,
+                message: "Walk a quarter turn to your left.",
+              }),
+              { status: 200, headers: { "content-type": "application/json" } },
+            ),
+          );
+        }
+        return realFetch(input, init);
+      }),
+    );
+
+    await captureAndWaitForStatus(mounted, /accepted/i);
+    await vi.waitFor(() => {
+      if (caption?.hidden !== false) throw new Error("caption not shown");
+    });
+    expect(caption?.textContent).toBe("Walk a quarter turn to your left.");
   });
   it("drops an older agent reply that arrives after a newer reply for the same session", async () => {
     const mounted = await startSuccessfulSession();
@@ -3102,5 +3146,19 @@ describe("mountAppShell", () => {
     expect(mounted.finishButton.classList.contains("primary-action")).toBe(true);
     expect(mounted.finishButton.textContent.trim()).toBe("Finish session");
     expect(mounted.finishButton.disabled).toBe(true);
+  });
+});
+
+// C-29: story IDs are the team's bookkeeping, not something an expo visitor should read. The
+// headings carried "(C-04)", "(C-10)" and "(C-11)" from the stories that built each section.
+// Checked on the rendered text, not the raw template, so ids and class names don't count.
+describe("APP_SHELL_HTML visible text (C-29)", () => {
+  it("shows no story ID to the person capturing", () => {
+    const container = document.createElement("div");
+    container.innerHTML = APP_SHELL_HTML;
+    const visibleText = container.textContent;
+
+    expect(visibleText).toContain("Finish session");
+    expect(visibleText).not.toMatch(/\b[A-Z]-\d{2}\b/);
   });
 });

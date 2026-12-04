@@ -57,6 +57,10 @@ function createDownloadLink(href: string | undefined): HTMLAnchorElement {
   link.download = "proofshape-model.glb";
   link.textContent = "Download GLB";
   link.setAttribute("aria-label", "Download reconstructed GLB model");
+  // C-29: the "Colour by" control follows this link in the same row, and with no gap the two
+  // read as one phrase ("Download GLBColour by:"). Inline, like the viewport's own sizing below,
+  // because the viewer is mounted by both the capture page and the report, with two stylesheets.
+  link.style.marginInlineEnd = "16px";
   return link;
 }
 

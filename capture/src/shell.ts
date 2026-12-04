@@ -19,6 +19,7 @@ import {
   getReconstruction,
   uploadFrame,
 } from "./api.js";
+import { applyCaptionLayout } from "./agent-caption-layout.js";
 import { mountAgentConversation } from "./agent-conversation.js";
 import { requireElement, requireTyped } from "./dom.js";
 import {
@@ -161,7 +162,7 @@ const DEFAULT_AGENT_RECOVERY_POLL_MAX_ATTEMPTS = 75;
 
 export const APP_SHELL_HTML = `
   <section>
-    <h2>Start capture session (C-04)</h2>
+    <h2>Start capture session</h2>
     <label>Order code <input id="shell-order-code" type="text" /></label>
     <button id="shell-start-button" type="button">Start</button>
     <div id="shell-resume" hidden>
@@ -176,6 +177,7 @@ export const APP_SHELL_HTML = `
     <div id="shell-viewfinder" class="viewfinder" data-guidance="idle">
       <video id="shell-camera-preview" muted playsinline autoplay></video>
       <div id="shell-gyro-overlay"></div>
+      <p id="shell-agent-caption" class="agent-caption" hidden></p>
       <button
         id="shell-capture-button"
         class="shutter"
@@ -196,7 +198,7 @@ export const APP_SHELL_HTML = `
     <div id="shell-agent-conversation"></div>
   </section>
   <section>
-    <h2>Finish and reconstruct (C-10)</h2>
+    <h2>Finish and reconstruct</h2>
     <button id="shell-finish-button" class="primary-action" type="button" disabled>
       Finish session
     </button>
@@ -208,7 +210,7 @@ export const APP_SHELL_HTML = `
     <a id="shell-report-link" hidden>Open condition report</a>
   </section>
   <section>
-    <h2>3D model (C-11)</h2>
+    <h2>3D model</h2>
     <div id="shell-model-viewer"></div>
   </section>
 `;
@@ -263,7 +265,20 @@ export function mountAppShell(root: HTMLElement, options: AppShellOptions): AppS
   const reportLink = requireTyped(root, "#shell-report-link", HTMLAnchorElement, "<a>");
   const modelViewer = requireElement(root, "#shell-model-viewer");
 
-  const agentConversation = mountAgentConversation(agentConversationContainer);
+  // C-28: the caption is fitted to the viewfinder whenever it shows a message, and again when
+  // the viewfinder changes size (a rotation), so it never covers the arrow or the shutter.
+  const agentCaption = requireElement(root, "#shell-agent-caption");
+  const layoutAgentCaption = (): void => {
+    applyCaptionLayout(viewfinder, agentCaption);
+  };
+  const agentConversation = mountAgentConversation(
+    agentConversationContainer,
+    agentCaption,
+    layoutAgentCaption,
+  );
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(layoutAgentCaption).observe(viewfinder);
+  }
 
   const blurDebugStorage =
     options.blurDebug === true
