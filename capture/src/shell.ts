@@ -162,7 +162,7 @@ const DEFAULT_AGENT_RECOVERY_POLL_MAX_ATTEMPTS = 75;
 
 export const APP_SHELL_HTML = `
   <section>
-    <h2>Start capture session (C-04)</h2>
+    <h2>Start capture session</h2>
     <label>Order code <input id="shell-order-code" type="text" /></label>
     <button id="shell-start-button" type="button">Start</button>
     <div id="shell-resume" hidden>
@@ -198,7 +198,7 @@ export const APP_SHELL_HTML = `
     <div id="shell-agent-conversation"></div>
   </section>
   <section>
-    <h2>Finish and reconstruct (C-10)</h2>
+    <h2>Finish and reconstruct</h2>
     <button id="shell-finish-button" class="primary-action" type="button" disabled>
       Finish session
     </button>
@@ -210,7 +210,7 @@ export const APP_SHELL_HTML = `
     <a id="shell-report-link" hidden>Open condition report</a>
   </section>
   <section>
-    <h2>3D model (C-11)</h2>
+    <h2>3D model</h2>
     <div id="shell-model-viewer"></div>
   </section>
 `;
