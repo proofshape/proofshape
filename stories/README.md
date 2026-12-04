@@ -463,6 +463,7 @@ Full detail in each story file.
 | [C-26](C/C-26.md) | Capture viewfinder: a visible guidance arrow, an on-target frame colour, a round shutter | 2 h | C-07, C-09 | Done | @TabeenRaoof |
 | [C-27](C/C-27.md) | Auto-capture: take the photo when the phone is on target and steady (freeze exception, off by default) | 3 h | C-26, C-06 | Done | @TabeenRaoof |
 | [C-28](C/C-28.md) | The capture assistant's latest message, shown inside the viewfinder | 1 h | C-22, C-26, A-15 | Done | @TabeenRaoof |
+| [C-29](C/C-29.md) | The report reads on a phone, and the capture page drops its developer text (freeze exception asked) | 1 h | C-15, C-26 | Done | @TabeenRaoof |
 
 ---
 

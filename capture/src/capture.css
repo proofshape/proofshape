@@ -2,6 +2,15 @@
    (preview, guidance overlay, shutter, completion banner) and the Finish button are styled
    here, the rest of the shell is unchanged. */
 
+/* C-29: the page set no font, so it rendered in the browser's default serif, unlike the
+   condition report. Same family as report.css; nothing else about the page's text changes. */
+body {
+  font-family:
+    system-ui,
+    -apple-system,
+    sans-serif;
+}
+
 :root {
   --guide-arrow: #1d6f8a;
   --guide-arrow-edge: #ffffff;
