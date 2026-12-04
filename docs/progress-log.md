@@ -3193,3 +3193,19 @@ visitor sees has no developer text.
   the owner's.
 - An iPhone check of the served report, when a device is to hand.
 - #479 (@dalwalyk's capture UI polish) edits the same files and syncs with `main` next.
+
+## 2026-12-04 — C-23 Done: hosted Android capture check (PR #481)
+
+**Who:** @mbj1994; reviewed by @dalwalyk and @TabeenRaoof.
+**What changed:** recorded the Dec 3 supervised Android device check and reviewer disposition; no application changes. Galaxy A15 5G / Chrome (owner-reported) completed 13 accepted frames, automatic Finish through model_error fallback, metric reconstruction, viewer and report export. The inspection verdict was Fail, not a failure of the capture workflow.
+**Result:** 5 h actual vs 2 h estimate. Known limits include untested phone GLB download, prefill, isolated orientation cases and network independence. Follow-ups [#483](https://github.com/proofshape/proofshape/issues/483) (completed result persistence) and [#484](https://github.com/proofshape/proofshape/issues/484) (PDF heatmap) are filed, not fixed.
+**Evidence:** [C-23](../stories/C/C-23.md), PR #481 merged as `db908a5`; Python and TypeScript CI passed.
+**Next:** retain the recommended iPhone/Safari path and update the manual after the freeze; no extra paid test requested.
+
+## 2026-12-04 — C-21 Done: bounded hosted capture and rollback closeout (PR #338)
+
+**Who:** @mbj1994; reviewed by @dalwalyk and @TabeenRaoof.
+**What changed:** reconciled the hosted iOS/Android evidence, documented lifecycle coverage and untested checks, recorded the operator's EC2 stop/ingress closure and independent GitHub-side rollback verification. No runtime or infrastructure changes in the closeout.
+**Result:** 6 h actual vs 4 h estimate, separate from C-23. PR #338 merged as `7171bbb`; both Python and TypeScript CI passed on `a8aa83c`. Both C-21 and C-23 are Done in the main index.
+**Evidence:** [C-21](../stories/C/C-21.md) and [runbook](c21-expo-runbook.md). Latest UI polish #479 was already merged and its Pages build/deploy [47301665154](https://github.com/proofshape/proofshape/actions/runs/47301665154) succeeded.
+**Next:** story completion is not Dec 5 expo authorization. Require separate go-ahead, previous schedule reconciliation, automatic stop armed, trusted TLS, current allowlist, unchanged budgets, prior-token HTTP 401 and host cleanup before public publication, D-072 checks, and Stage C after the window. Actual stale-token rejection has not yet been tested; no new AWS boot requested. Use M2/recording if a gate fails.
