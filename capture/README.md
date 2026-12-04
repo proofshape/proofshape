@@ -95,6 +95,11 @@ whenever a push to `main` changes `capture/**`. The workflow uses the base path
 reported by `actions/configure-pages`, so repository Pages and a future custom
 domain both build the correct asset URLs, then publishes `capture/dist`.
 
+The verified hosted URL is `https://proofshape.github.io/proofshape/`. Capture Pages
+run [43193610764](https://github.com/proofshape/proofshape/actions/runs/43193610764)
+completed successfully on 2026-11-12; its build and deploy jobs both passed and the
+deploy step reported that exact environment URL.
+
 An organisation/repository admin must set
 **Settings → Pages → Build and deployment → Source** to **GitHub Actions** once.
 No laptop dev server is required to open the resulting HTTPS page.
@@ -108,8 +113,8 @@ development is unchanged and still uses the Vite contract stub when the base URL
 is blank. Public recon can only be enabled when all three O-005 confirmations are
 explicitly set to `true`:
 
-- `PROOFSHAPE_CORS_PREFLIGHT_CONFIRMED` — the real Lightning deployment accepted
-  the browser's token-less CORS preflight.
+- `PROOFSHAPE_CORS_PREFLIGHT_CONFIRMED` — the authorized live deployment accepted
+  the browser's token-less CORS preflight (Lightning or the agreed AWS expo path).
 - `PROOFSHAPE_PUBLIC_TOKEN_ACCEPTED` — the team explicitly accepted that the
   bearer token is visible in the public client bundle.
 - `PROOFSHAPE_ORDER_GATE_CONFIRMED` — the deployed service rejects unknown order
@@ -127,4 +132,27 @@ Pages build displays a clear message instead of trying and failing to call a
 nonexistent stub.
 
 The Mac path in the C-13 section above remains the fallback when Pages or
-Lightning is unavailable.
+Lightning is unavailable, and the D-072 defense host.
+
+**C-21 AWS public-expo amendment (agreed 2026-11-28; not live authorization).**
+The Nov 25 local-Vite iPhone-to-AWS reconstruction was not a hosted Pages session.
+[#466](https://github.com/proofshape/proofshape/pull/466) merged and both other
+members explicitly agreed to the D-072 amendment and AWS-specific O-005 answers.
+Keep all four flags off until stage A proves the current immutable main-built
+image, HTTPS/CORS/auth/order gates, enforced session/attempt/rate/upload/agent
+budgets, one active session/reconstruction, expiring/revocable ingress token,
+bounded downloads, automatic stop and #456 interim policy. The three build-time
+checks above are necessary, not sufficient. Never ship buyer/Gemini keys.
+[#467](https://github.com/proofshape/proofshape/pull/467) merged the named freeze
+exception; [#469](https://github.com/proofshape/proofshape/pull/469) implemented the
+bounded controls and [#471](https://github.com/proofshape/proofshape/pull/471)
+recorded the agreed caps, live Gemini lanes, narrow #456 policy and expanded
+Stage B. Private Stage A evidence and its reviewer-accepted limitations, Dec 3 hosted Stage B device checks, and Stage C rollback are recorded in C-21. A subsequent expo window is not authorized by story completion. Follow the [agreed runbook](../docs/c21-expo-runbook.md).
+After A and both teammates' agreement, Stage B requires supervised iPhone and
+Android Chrome sessions on different networks, sequential, with up to two optional
+staff sessions within the same caps. Stage C and second-member verification are
+required before separately authorized expo use. Reuse verified evidence where
+unchanged; recheck the address, TLS and window credentials and arm automatic stop
+on every restart. Before publishing a new bundle, privately verify prior token rejection (HTTP 401), prior schedule removal and host cleanup; retain the unchanged caps and obtain separate authorization. Revoke ingress access first, disable four flags, remove stale
+configuration, rebuild fail-closed, stop EC2 and verify state/time after each
+window. Use M2/recording if any gate fails. See [C-21](../stories/C/C-21.md).
