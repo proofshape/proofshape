@@ -3157,3 +3157,39 @@ done), still owed; @mbj1994 asked @dalwalyk. The capture app is published to Git
 **Result:** 5 h actual against an estimate of 3 h, measured by @TabeenRaoof: 2 h to 2026-11-20; 1.5 h from 2026-11-22 to 2026-11-24 for the exception, the default-off change and the first device check; 1.5 h on 2026-11-24 for the review rounds, the device check on the merging code, the straight-down run, the owner's-review fix and the manual. Device check on `660689c`, iPhone 16, iOS 26.6: the switch started off, the first photo was a tap, and auto-capture took the orbit to 13/13 in 13 photos. Reconstruction took 46 s with 82% of the surface Observed, and the phone loaded the model and the report. The part was a toy car against the s-04 CAD, so the report's Rescan says nothing about inspection.
 **Concluded:** auto-capture is on `main` and stays off unless the person capturing turns it on. It is a usability change; no effect on photo sharpness or accuracy has been measured.
 **Next:** keep it off by default for the expo (@mbj1994's condition on #420). After the defense: a story for @dalwalyk's written angle and distance prompts, and the four refactors left from the owner's review (listed in `stories/C/C-27.md`).
+
+## 2026-12-02 — C-29 Done: the report fits a phone, and the capture page drops its developer text (PR #477, PR #478)
+
+**Who:** @TabeenRaoof. @mbj1994 approved the claim (#477) and reviewed the implementation (no
+blocking issue; approval deferred to the claim, the retarget and the C-21 window). @dalwalyk
+approved the implementation on its final head.
+**What changed:**
+- **The report on a phone.** On `main` at 390 px the report was 465 px wide in a 375 px view, so
+  it scrolled sideways, and labels in the header and reconstruction summary printed over each
+  other. A `screen`-only rule below 640 px now stacks the header and summary in one column, long
+  values wrap inside their column, and "Download GLB" and "Colour by" have a 16 px gap. At
+  1280 px both keep their two columns, and the print stylesheet is unchanged.
+- **The capture page.** The tab title is "ProofShape capture", the C-04 "not yet the real
+  capture flow" paragraph is gone, the headings carry no story IDs, and the page uses the
+  system font.
+- **The freeze exception.** Found on the evening of Dec 2, after M6. The claim named a
+  display-only exception for the capture app's report layout and wording before the expo; its
+  approvals record the team's agreement. No request, contract, verdict or flow changed.
+- **How it merged:** the claim is #477 (`3e9cb1e`), and the implementation and close-out #478
+  (`ba04658`), retargeted to `main` after the claim merged. The Pages gates were all `false` at
+  the merge.
+
+**Command / how to reproduce:** `npm test` in `capture/` (vitest). Two new tests keep story IDs
+out of the page title, the page body and the mounted shell. The layout check is a written check
+in `stories/C/C-29.md` (Chrome at 390 px and 1280 px against the contract stub).
+**Result:** 0.7 h actual against an estimate of 1 h, measured by @TabeenRaoof from the session's
+timestamps. At 390 px the report's `scrollWidth` equals its `clientWidth` (375), against 465 on
+`main`.
+**Concluded:** the report reads on a phone without sideways scrolling, and the first screen a
+visitor sees has no developer text.
+**Next:**
+- The second member's clean-checkout run was skipped by @TabeenRaoof's decision on #478
+  (display-only, and the freeze left no room), so CI is the only check of the merged head beyond
+  the owner's.
+- An iPhone check of the served report, when a device is to hand.
+- #479 (@dalwalyk's capture UI polish) edits the same files and syncs with `main` next.
