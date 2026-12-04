@@ -270,6 +270,20 @@ invalidates those approvals in the normal way. The exception changes no runtime 
 contract semantics; it only allows the already-reviewed I-10 contract addition to merge as soon
 as the final-head review gates are satisfied.
 
+*Proposed timing exception (2026-11-26, A-15 / PR #431):* @mbj1994 requests an early-boundary
+merge to allow time for public expo deployment and validation before Dec 5. A-15 adds the
+read-only agent-message route in v1.9 and has passed the Gemini-enabled iPhone acceptance
+test on `894e904`. This proposal waives only timing (including the named feature-freeze
+exception) **if both other members explicitly agree**, with both approving the final head
+and required CI green. Until then, Dec 2 remains the merge boundary. It does not authorize
+AWS public wiring or change D-072/O-005; those are separate C-21 decisions.
+
+*Outcome (2026-11-26):* #431 merged as `3ec95d1` on both approvals of `866e0f7` and four
+green CI jobs. Both explicitly accepted the timing exception before merge: [Tabeen's review](https://github.com/proofshape/proofshape/pull/431#pullrequestreview-6078072130)
+and [Dalwalyk's direct agreement](https://github.com/proofshape/proofshape/pull/431#issuecomment-7209096486). The exception is limited to A-15's timing, not public hosting.
+
+*Proposed named M5 feature-freeze / D-031 timing exception (2026-11-28, C-21 deployment safeguards):* @mbj1994 requests permission to implement only the mandatory expo-only controls required by the agreed D-072 amendment before the Dec 2 boundary. Service scope: atomic single active session and single reconstruction, duplicate Finish handling, bounded expiry, finite persistent window/session/attempt/upload/agent budgets, and fail-closed configuration; ingress scope: request/body limits, token expiry/revocation, private buyer routes and bounded model access. Any new busy/limit status or response must be documented in the frozen contract and tested with the capture client. The proposed exception waives only feature-freeze and (if needed) early sprint-boundary timing for this narrow safety work; it requires both other members' explicit agreement before implementation proceeds, both approvals of the final contract-changing head and all CI green before merge. No behavior-changing commits during M7 Dec 3–4. Target code landing by Dec 2, with staged evidence before Dec 5; if this cannot be met, keep Pages fail-closed and use the M2/recording fallback. This proposal is not an approved exception and does not authorize AWS public wiring. #456 interim behavior must be separately agreed; no change to verdict semantics is authorized here.
+
 **D-032 · Contract v1 freezes Tier 1 in full; the verdict is an envelope only.** (2026-09-13)
 `contracts/openapi.yaml` v1 specifies session creation, frame upload, session finish and the
 reconstruction result completely — real stories (R-02, R-04, R-08, R-09, R-10, R-13) already
@@ -1281,6 +1295,24 @@ its two reconstructions (1.1256 and 1.2171), while s-04 was stable at 1.0483 and
 A scalene part near the cutoff may still produce a false Rescan on some reconstructions.
 Both other members must approve the amendment on the final head.
 
+*I-15 amendment (2026-11-24):* I-15's model-side support cut (see
+`POSE_SUPPORT_MIN_HEIGHT_CAP_MM` in `registration.py`) removes surface below
+`min(5 mm, ¼ CAD height)` from `refine`. The coverage ratio itself uses the full observed
+surface and full CAD surface, as before, but the refined poses it compares come from the cut
+surface, so the class counts shift:
+
+| Class | Before I-15 (`main`) | After I-15 |
+|---|---|---|
+| Hole missing (should flag) | 100/100 flagged | 99/100 (seed 99 clears at ratio 1.026) |
+| Hole shifted 3 mm (shouldn't) | 22/100 flagged | 28/100 (seeds 3, 21, 28, 30, 50, 75 newly flag) |
+
+Seed 99 is 0.001 above the 1.025 cutoff, the only missing-hole miss. The shifted-hole rise
+(six more false Rescans, the safe direction) is a consequence of the same refinement change.
+The rule, the cutoff and the reason code are unchanged. Seed 99 is pinned as the known clear,
+so a change that moves it is noticed. Seeds 46, 77 and 87, the nearest flagged, are pinned so
+that a change that clears more fails CI. Accepted by @TabeenRaoof on PR #440 (2026-11-24);
+@mbj1994 conditionally accepts, final on approval of the last head.
+
 **D-062 · The heatmap's data travels in the served GLB as numbers, not colours; COLOR_0 keeps
 provenance, and the viewer does the colouring.** (2026-11-09)
 Settles how I-06's per-vertex deviation reaches C-14's viewer. Recorded by P-30, so that I-06, still
@@ -1697,6 +1729,133 @@ Re-checked when syncing with `main` before merge: D-070 and D-071 have since mer
 is still held only here.
 *Agreement:* it settles X-04's run mode and C-21's open question, which @mbj1994 holds, so its pull
 request asks both @mbj1994 and @dalwalyk to agree.
+
+*Proposed dated amendment to D-072 (2026-11-27, C-21; both other members must approve
+this PR before it takes effect).* This is an exception for a supervised public expo test
+and the Dec 5 expo only, not a replacement for the M2 Max defense, X-03/X-04 or X-05 path.
+The owner proposes visitors can reach Pages over normal internet without joining the Mac's
+LAN. Keep the existing Lightning conditions for any future Lightning deployment; do not
+assume the outage or credit problem is solved. For the AWS alternative, the four public-host
+conditions become:
+
+1. **Host and release:** one EC2 G4dn T4, one service replica/worker, HTTPS ingress only;
+   port 8000 private. Use the latest agreed main-built GHCR image by immutable digest and
+   record its revision (D-042). Verify TLS, GPU readiness, persistent data and returned HTTPS
+   model URLs. No long-lived paid service or automatic launch on merge.
+2. **Funding and duration:** confirm sufficient AWS credits/budget and owner approval for
+   each bounded run. AWS budgets/alerts do not stop compute. Reuse the existing instance,
+   not a second GPU; no new recurring paid resource without approval. Keep stopped outside
+   the approved window.
+3. **Effective stop guard:** an automatic scheduled EC2 stop or independently verified
+   shutdown timer must be armed for every run, no later than four hours from start
+   (D-042). Verify the scheduler target, IAM scope and successful stop in a bounded test,
+   using instance state and CloudTrail/event evidence; manually stop sooner if done.
+   A configured schedule alone is not proof. A five-hour expo cannot be one continuous
+   five-hour run under this cap: use separately authorized, separately guarded windows,
+   or the M2/recording fallback. No automatic restart. A stopped instance may still incur
+   storage costs; the owner checks billing. An auto-assigned public address may change on
+   stop/start: recheck DNS, HTTPS ingress, model base URL and rebuild Pages for the actual
+   address before each window. No permanent-address purchase is implied.
+4. **O-005 / live gate and enforced usage limits:** both other members must agree to the
+   AWS answers below. The bearer token embedded in Pages is readable, not a user-authentication
+   secret; the buyer key and Gemini key remain server-side. R-34's order gate must reject
+   unknown codes, but a valid order can be reused and one worker alone does not bound queues
+   or spending. Before publication require deployed, tested server/ingress enforcement:
+   - Only staff-created demo orders; at most one active capture/reconstruction session across
+     the deployment and one reconstruction in flight, with no unbounded waiting queue.
+     Reject competing sessions and duplicate Finish requests without starting additional work;
+     release slots on completion or bounded expiry, not simply on client disconnect.
+   - Explicit finite per-window session-creation/attempt and request-rate limits, per-request
+     and per-session upload byte/frame limits, and an aggregate per-window upload/storage
+     budget. Count retries and abandoned sessions; reject over-limit work before accepting
+     uploads or invoking expensive processing. Enforce atomically across clients, not by
+     trusting the browser or a shared order code.
+   - Bound Gemini requests and token usage per session and per window (including retries);
+     disable the optional paid agent path if those bounds cannot be enforced, and verify the
+     agreed fallback behavior. EC2's stop guard is not a Gemini spending limit.
+   - The deployment PR must state the actual numeric limits, timeouts and approved budgets
+     (no unlimited defaults), with evidence that normal capture fits and concurrent clients,
+     repeats, oversized/aggregate uploads and exhausted budgets fail closed. Missing or
+     invalid limit configuration must prevent public access; restart must not silently reset
+     a live window's budgets. Supervision is additional, not the enforcement mechanism.
+   - Ingress must enforce an absolute UTC expiration for the scoped window-specific public
+     transport token no later than the earlier of window end or the four-hour stop deadline;
+     reject expired, revoked and missing tokens on protected routes before forwarding, even
+     if Pages is cached. No public access when expiry configuration is missing/invalid.
+     Keep buyer/admin routes private, do not expose provider keys, and bound any browser
+     model-download capability to the approved window as well.
+   - Resolve #456's interim scale-warning serving policy with the team before exposing
+     inspection; neither a flag nor its absence establishes substitution/accuracy.
+     No sensitive CAD/photos; stop on misuse or resource pressure. If any required control
+     cannot be implemented and verified in time, keep Pages fail-closed and use M2/recording.
+
+**Staged authorization and evidence (2026-11-28 revision):**
+
+A. **Before public wiring:** both other members explicitly approve this amendment and it
+   lands on main; agree #456 policy and numeric usage budgets. Keep all four public/O-005
+   flags off. In a separately authorized, bounded, non-public test using staff-controlled
+   access (restricted ingress or private tunnel), prove the immutable main-built release,
+   TLS/HTTPS model URLs, Pages-origin OPTIONS and authenticated/non-authenticated API
+   behavior, live known/unknown-order and buyer-key gates, enforced limits under competing
+   requests and token expiry/revocation. Verify the automatic EC2 stop actually fires using
+   instance state and event evidence; confirm credits, restart/address and the new window's
+   stop/expiry before enabling it. Record these checks and the deployment configuration
+   in the deployment PR. A curl preflight is not a hosted browser acceptance test. Do not
+   set any public flags if a check fails or evidence is missing.
+B. **First hosted acceptance window only:** after A passes, an admin may set the four
+   public/O-005 flags plus actual HTTPS URL/token and deploy Pages for one supervised,
+   authorized test, not general expo use. Record deploy ID and a real Pages/iPhone session:
+   browser CORS/auth, order/session creation, frame upload, agent route or agreed fallback,
+   Finish, reconstruction, GLB download, CAD/report behavior under #456 and navigation.
+   Record failures; do not proceed on a partial pass.
+C. **Rollback and expo gate:** at the end of the acceptance window (or immediately on
+   failure), close ingress/revoke the token first, disable all four public/O-005 flags,
+   remove stale URL/token configuration, rebuild Pages fail-closed and verify the hosted
+   build cannot initiate paid work and stale credentials are rejected. Stop EC2 and verify
+   state/time; record deployment IDs and rollback evidence. Expo access is permitted only
+   after successful B and verified C, with second-member verification and agreement on
+   a separately authorized window; recheck A's current-release/address, funding, controls,
+   armed stop and new token expiry for that window. Repeat C afterward. On any failure use
+   the M2 Max or recording fallback. Keep credentials, order codes, raw captures and
+   sensitive logs out of git.
+
+The 2026-11-25 local-Vite AWS check is feasibility evidence, not authorization, usage-limit
+evidence or hosted acceptance. This amendment takes effect only on both other members'
+approval and merge; until then existing D-072 public-host conditions remain in force.
+
+*Outcome (2026-11-28):* #466 merged as `30ae90d`; Dalwalyk explicitly approved the revised head `69b97bd` in [#466](https://github.com/proofshape/proofshape/pull/466) at 08:36 UTC, and [Tabeen explicitly agreed](https://github.com/proofshape/proofshape/pull/466#issuecomment-7236849005) to the merged text at 08:50 UTC. Both agreements are now recorded; the expo-only amendment is effective. This is not evidence that any usage control, #456 policy, automatic stop or stage A/B/C has passed. Pages remains fail-closed until the agreed deployment gates are satisfied.
+
+*Proposed additional amendment (2026-11-29, #469; not effective until both other
+members explicitly agree and merge):* replace Stage B's one Pages/iPhone session with
+one supervised Pages/iPhone and one Android Chrome session from different networks,
+plus at most two staff sessions, sequential, within the same approved aggregate
+limits and before the Dec 2 behavior-change boundary. All Stage A and C gates,
+M2 defense, freeze and separate expo authorization remain unchanged. Keep Gemini
+agent and sampled VLM enabled under approved finite budgets; fallback is only for
+provider errors or exhaustion, not the planned expo. Tabeen agreed to this scope
+and the proposed numeric maximums on #469 (2026-11-30 05:12 UTC); Dalwalyk's
+2026-11-30 04:57 UTC review explicitly did not approve the scope
+or budgets. Both agreements remain required.
+
+*Proposed #456 interim decision (2026-11-29, #469; not effective):* suppress only
+the CAD free-scale agreement diagnostic in expo mode, leaving D-007/D-039,
+registration, observed verdicts and M2 behavior unchanged elsewhere. Tabeen
+agreed in his 05:12 UTC review on 2026-11-30, citing 7/10 correct parts flagged;
+Dalwalyk requires explicit agreement first. Until both agree and the decision
+lands, retain the diagnostic. #456 remains open. No absence of a diagnostic
+establishes accuracy. Add an expo-only omission test if the policy is approved.
+
+*Outcome (2026-11-30 UTC):* [Tabeen's review of #469](https://github.com/proofshape/proofshape/pull/469)
+at 05:12 UTC and [Dalwalyk's explicit agreement](https://github.com/proofshape/proofshape/pull/469)
+at 06:41 UTC settle all three proposals: the runbook's finite usage maximums (with
+both Gemini lanes enabled), the expo-only #456 diagnostic omission, and the expanded
+supervised Stage B scope. The limits remain hard caps, not measured capacity or
+permission to spend. #469 merged as `7cd8b44` on both code approvals; this follow-up
+records and implements the separately agreed policy. On merge of this follow-up,
+the Stage B amendment and narrow omission take effect. No public access before
+Stage A, no general expo access before verified B/C and separate authorization.
+#456 stays open for the measured reliability fix; D-084, registration and all
+verdict rules remain unchanged.
 
 ---
 
@@ -2493,7 +2652,7 @@ already Done, and aren't decided here. Any future print for a ground-truth story
 
 ---
 
-**D-086 · I-14 uses the CAD's actual outer top-view outline, with no added xy margin, as the deviation-eligibility boundary.** (2026-11-19; amended on review 2026-11-20)
+**D-086 · I-14 uses the CAD's actual outer top-view outline, with no added xy margin, as the deviation-eligibility boundary.** (2026-11-19; amended on review 2026-11-20; amended 2026-11-28: 2 mm, G-13)
 I-06 originally measured every Observed vertex inside a CAD-local **axis-aligned bounding box plus
 10 mm**. The real-session review shows two separate problems with that rule. First, the broad
 ring admits reconstruction flare: on the 2026-11-20 rerun, the proposed narrow-box gate excluded
@@ -2560,6 +2719,20 @@ story's pre-freeze scope.
 *Checked against D-028:* D-086 is still unmerged and belongs to this PR, so this review amends it
 rather than allocating a second D-number.
 
+**Amendment (2026-11-28, G-13):** the outline margin is raised from **0 mm to 2 mm**. G-13's
+measurement on 10 calipered parts (PR #464) showed that the 0 mm rule leaves outward wall error
+unmeasurable — every part's wall deviation median is negative, confirming the one-sided
+truncation bias noted above. At 2 mm: (1) verdicts on all 10 good parts are unchanged at every
+tolerance; (2) outward wall error of up to 2 mm becomes Fail-capable; (3) g05_02 against the
+control CAD Fails up to 2.0 mm instead of 1.0 mm. The vertices the margin adds lie outside the
+CAD outline by construction and their deviation is positive; readings beyond +2 mm remain
+unmeasured. D-086's concern that flare within 2 mm of the outline may look like wall scatter is
+not settled by this record (the stray test cannot fire at these margins); what the record does
+show is that no good part's verdict changes. The D-073 and D-078 floors are unchanged: the
+pooled 95% floors (4.6 mm in-plane at 2 mm margin, 0.1 mm out-of-plane) are below the current
+constants, and the three per-part shortfalls are registration-error-driven, not scatter. The
+approvals of #465 record both members' agreement.
+
 
 ---
 
@@ -2599,6 +2772,37 @@ assumed. First, whether `--token-auth` refuses the token-less CORS preflight tha
 whether a token visible in the client bundle is acceptable at all. Third, the order code as the
 access control: the deployed `app = create_app()` sets no `known_order_codes`, so today any
 non-empty code starts a paid GPU run.
+
+*Proposed AWS-specific answers (2026-11-27, revised 2026-11-28; D-072 dated amendment,
+pending both other members' approval):*
+- **Preflight:** on Nov 25 the owner observed HTTP 200 for a token-less OPTIONS from
+  `https://proofshape.github.io` requesting POST and authorization/content-type, with
+  wildcard allowed origin, allowed headers/methods; an authenticated GET also returned 200
+  and an unauthenticated request returned 401. HTTPS ingress forwarded OPTIONS without
+  bearer authentication while requiring it on normal API requests. Repeat on the current
+  image/address via restricted staff testing with all public flags off (D-072 stage A).
+  Confirm actual browser behavior only in the bounded stage B hosted acceptance window,
+  after A passes. These observations do not answer the old Lightning proxy question.
+- **Token:** accept a scoped, window-specific public JS transport token only if both
+  reviewers agree and ingress enforces the absolute expiry and revocation specified in
+  D-072. CORS is not security; the wildcard policy is intentional per D-048. Never ship
+  the buyer or Gemini key; staff creates known orders privately. Reject missing, expired
+  and revoked tokens before forwarding protected requests. Revoke at ingress before
+  rebuilding fail-closed; verify old cached bundles cannot start paid work.
+- **Order and usage:** #335 (R-34) merged. Owner observed unknown-order rejection and
+  known-order session 201 on AWS Nov 25. Repeat rejection, known-order creation and
+  unauthorized buyer-route rejection on the current deployed revision. The known-order
+  gate does not bound repeat sessions or resource use. D-072 stage A requires tested
+  server/ingress session, upload, concurrent reconstruction and Gemini usage bounds plus
+  verified automatic EC2 stop before publication; document actual numeric budgets and
+  rejection evidence. No reliance on one worker or supervision alone.
+
+O-005 remains closed to public wiring until agreement/merge and stage A evidence. Stage B
+is the first supervised hosted test, not expo authorization. Successful stage B and verified
+stage C rollback are required before a separately authorized expo window. If any gate fails,
+keep Pages fail-closed and use M2/recording. Lightning-specific behavior remains unverified.
+
+*Outcome (2026-11-28):* both members' explicit agreements and #466 merge are recorded in D-072 above. The AWS policy answers are agreed, not a live preflight result. O-005 remains gated on stage A evidence; the Lightning-specific behavior remains unverified.
 
 **O-006 · The expo date ~~is unconfirmed: most likely Fri 2026-12-05~~. — Closed 2026-11-22.**
 (2026-11-11)

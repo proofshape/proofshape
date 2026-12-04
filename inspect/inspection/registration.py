@@ -27,6 +27,11 @@ from typing import Any
 import numpy as np
 import open3d as o3d
 
+from inspection.pose_judgement import (
+    BoardContactResult,
+    check_board_contact,
+    check_handedness,
+)
 from recon.provenance import (
     LABEL_INFERRED,
     LABEL_OBSERVED,
@@ -77,6 +82,9 @@ DEFAULT_AMBIGUITY_THRESHOLD = 0.025
 # The contract's reason code for an ambiguous orientation
 # (contracts/examples/getVerdict.response-200-rescan-unobserved.json). I-07 puts it in the verdict.
 REASON_ORIENTATION_AMBIGUOUS = "registration_orientation_ambiguous"
+# I-18: the best pose leaves the fitted board plane. Reason codes are free strings in the
+# contract, so this needs no contract change.
+REASON_OFF_BOARD = "registration_off_board"
 
 CAD_TO_BOARD_FLIP = np.diag([1.0, -1.0, -1.0, 1.0])
 
@@ -101,6 +109,11 @@ class AmbiguityCheck:
     are the runner-up's inlier RMSE and coverage-aware residual over the best's (None without a
     runner-up). `failed` lists each candidate that couldn't be refined, as (source, reason), so
     nothing drops out silently.
+
+    I-18: `board_contact` is where `best` puts the CAD's base against the board plane (None when
+    no board surface was given). A pose off the board sets `orientation_ambiguous`, the flag the
+    verdict already sends to Rescan, and `pose_ambiguous` keeps what D-061's ratio and I-16's
+    handedness check said on their own, so the reason codes can tell the two apart.
     """
 
     orientation_ambiguous: bool
@@ -111,11 +124,31 @@ class AmbiguityCheck:
     threshold: float
     refined: tuple[CandidatePose, ...]
     failed: tuple[tuple[str, str], ...]
+    board_contact: BoardContactResult | None = None
+    pose_ambiguous: bool | None = None
+
+    @property
+    def off_board(self) -> bool:
+        return self.board_contact is not None and self.board_contact.off_board
 
     @property
     def reason_codes(self) -> tuple[str, ...]:
-        """The contract's reason codes this result contributes to the verdict (I-07)."""
-        return (REASON_ORIENTATION_AMBIGUOUS,) if self.orientation_ambiguous else ()
+        """The contract's reason codes this result contributes to the verdict (I-07).
+
+        I-18: a pose that is only off the board says so, and doesn't also claim that more than
+        one orientation is plausible.
+        """
+        pose_ambiguous = (
+            self.orientation_ambiguous
+            if self.pose_ambiguous is None
+            else self.pose_ambiguous
+        )
+        codes: list[str] = []
+        if pose_ambiguous:
+            codes.append(REASON_ORIENTATION_AMBIGUOUS)
+        if self.off_board:
+            codes.append(REASON_OFF_BOARD)
+        return tuple(codes)
 
 
 def _mesh_arrays(
@@ -183,6 +216,53 @@ def _observed_faces(
         return None
     observed = label_faces(faces, labels) == LABEL_OBSERVED
     return faces[observed]
+
+
+# I-15: refinement and the ambiguity check ignore surface lower than this above the board.
+#
+# Why: P-41 found that on six of the ten calipered parts 12-44% of the Observed vertices are not
+# the part, sitting a median 3-4 mm above the board (board skin just over the fusion's cut).
+# On the G-05 control with R-44's correction on, 37% stray surface diluted the refined fitness
+# until a pose turned 179 degrees won the final ranking by 0.606 to 0.594, and the coverage
+# ratio preferred it too, so it was served unflagged. I-15's stage-by-stage trace found the
+# right pose intact up to that final ranking, so this is where the fix goes.
+#
+# The cut is the smaller of two things, agreed on I-15 before the ten-part comparison was run:
+#  - 5 mm, which clears the board skin's measured 3-4 mm median;
+#  - a quarter of the CAD's height, so a short part keeps three quarters of its walls. D-061's
+#    8 mm test plate keeps all but its lowest 2 mm, and its orientation still reads from its
+#    hole; the shortest calipered part, g02_01 (15 mm), loses its lowest 3.75 mm.
+# These are algorithm settings, not inspection tolerances. The deviation and the verdict still
+# use all Observed surface; only which surface may move or rank the pose changes.
+POSE_SUPPORT_MIN_HEIGHT_CAP_MM = 5.0
+POSE_SUPPORT_MIN_HEIGHT_FRACTION = 0.25
+
+
+def _pose_support_cut_mm(cad_vertices: np.ndarray) -> float:
+    """Height above the board below which surface doesn't support the pose (see above)."""
+    cad_height = float(np.ptp(np.asarray(cad_vertices, dtype=np.float64)[:, 2]))
+    return min(
+        POSE_SUPPORT_MIN_HEIGHT_CAP_MM, POSE_SUPPORT_MIN_HEIGHT_FRACTION * cad_height
+    )
+
+
+def _pose_support_faces(
+    model_vertices: np.ndarray,
+    observed_faces: np.ndarray | None,
+    cut_mm: float,
+) -> np.ndarray | None:
+    """Observed faces lying wholly at or above cut_mm over the board.
+
+    The board frame's z points into the table (recon/board_pose.py), so height above the board
+    is -z. A face straddling the cut is dropped whole: half of a board-skin triangle is still
+    board skin. None (no provenance) passes through unchanged, so the callers' own refusals still
+    say why.
+    """
+    if observed_faces is None or len(observed_faces) == 0:
+        return observed_faces
+    height = -np.asarray(model_vertices, dtype=np.float64)[:, 2]
+    keep = np.all(height[observed_faces] >= cut_mm, axis=1)
+    return observed_faces[keep]
 
 
 def _triangle_mesh(
@@ -661,6 +741,7 @@ def global_register(
     ransac_iterations: int = DEFAULT_RANSAC_ITERATIONS,
     ransac_confidence: float = DEFAULT_RANSAC_CONFIDENCE,
     seed: int = 0,
+    stages: dict[str, Any] | None = None,
 ) -> list[CandidatePose]:
     """Return distinct rigid CAD-to-model candidates, best first.
 
@@ -671,6 +752,13 @@ def global_register(
 
     Every returned transform maps the original z-up CAD coordinates directly into the
     reconstruction board frame. The first candidate also carries the free-scale residual.
+
+    stages, if a dict is passed, is filled with what each step kept, for I-15's stage-by-stage
+    record (scripts/trace_pose_search.py): "seeded" (every candidate both seed paths produced,
+    scored), "deduplicated", "reseeded" (the extra RANSAC candidates) and "selected" (what is
+    returned, before the free-scale residual is attached), plus "extent_mm" and
+    "correspondence_distance_mm". It only records the lists this function already builds, so
+    the result is identical with or without it; the served path never passes it.
     """
     if not (math.isfinite(voxel_fraction) and voxel_fraction > 0):
         raise ValueError("voxel_fraction must be positive and finite.")
@@ -774,6 +862,12 @@ def global_register(
         translation_tolerance_mm=translation_tolerance,
         rotation_tolerance_deg=DEFAULT_DISTINCT_ROTATION_DEG,
     )
+    if stages is not None:
+        stages["extent_mm"] = extent
+        stages["correspondence_distance_mm"] = correspondence_distance
+        stages["seeded"] = list(all_candidates)
+        stages["deduplicated"] = list(unique)
+        stages["reseeded"] = []
     selected = _select_orientation_diverse(unique, candidate_count)
     if not any(
         _same_pose(
@@ -806,6 +900,8 @@ def global_register(
             correspondence_distance,
             source_name=f"ransac:{reseed}",
         )
+        if stages is not None:
+            stages["reseeded"].append(candidate)
         unique = _deduplicate_candidates(
             [*selected, candidate],
             translation_tolerance_mm=translation_tolerance,
@@ -820,6 +916,8 @@ def global_register(
         )
 
     selected = sorted(selected, key=_candidate_sort_key)
+    if stages is not None:
+        stages["selected"] = list(selected)
     best = selected[0]
     residual: float | None = None
     if observed_model_faces is not None and len(observed_model_faces):
@@ -878,6 +976,9 @@ def refine(
     nobody measured influence a pass or fail (the hard rule, D-005). A model without provenance,
     or with no fully Observed face, is refused rather than refined on guessed geometry.
 
+    I-15: of those, only faces at least `_pose_support_cut_mm` above the board count, so board
+    skin labelled Observed can't pull the fit (see POSE_SUPPORT_MIN_HEIGHT_CAP_MM).
+
     The ICP runs Observed model -> CAD, the same direction as I-03's scale diagnostic. Every
     Observed model point has a real CAD counterpart; the reverse would let CAD samples over a
     hidden patch pull toward the hole. It also puts the face normals point-to-plane needs on the
@@ -902,7 +1003,10 @@ def refine(
 
     model_vertices, model_faces, model_labels = _mesh_arrays(model, name="model")
     cad_vertices, cad_faces, _cad_labels = _mesh_arrays(cad, name="cad")
-    observed_model_faces = _observed_faces(model_faces, model_labels)
+    support_cut = _pose_support_cut_mm(cad_vertices)
+    observed_model_faces = _pose_support_faces(
+        model_vertices, _observed_faces(model_faces, model_labels), support_cut
+    )
     if observed_model_faces is None:
         raise ValueError(
             "refine needs model provenance: without Observed/Unobserved labels there is no way "
@@ -910,8 +1014,9 @@ def refine(
         )
     if len(observed_model_faces) == 0:
         raise ValueError(
-            "refine needs at least one fully Observed model face; refusing to fit the pose to "
-            "Unobserved or Inferred geometry alone."
+            "refine needs at least one fully Observed model face at least "
+            f"{support_cut:.3g} mm above the board; refusing to fit the pose to Unobserved or "
+            "Inferred geometry, or to board-level surface, alone."
         )
 
     # CAD extent only, not the model's: a whole-scene reconstruction (floaters, board skin)
@@ -1001,8 +1106,14 @@ def check_ambiguity(
     *,
     ambiguity_threshold: float = DEFAULT_AMBIGUITY_THRESHOLD,
     seed: int = 0,
+    board_surface: Any | None = None,
 ) -> AmbiguityCheck:
     """I-05: refine every I-03 candidate and decide whether the orientation is ambiguous.
+
+    I-18: with `board_surface` (the fitted board plane), the best pose is also checked against
+    it. `refine` fits six parameters, so it can lift or sink the CAD and hide a part of the
+    wrong height; a best pose off the plane is flagged, and the verdict then returns Rescan.
+    Without `board_surface` nothing is checked and the result is what it was before I-18.
 
     On a near-symmetric part the feature that breaks the symmetry is often the defect, so a fit
     must not silently pick the alignment that explains it away (D-008). Every candidate is
@@ -1017,6 +1128,12 @@ def check_ambiguity(
     coverage-aware ratio uses `ambiguity_threshold` (I-13/D-061), rather than inlier-only RMSE;
     `rmse_ratio` remains diagnostic. A single surviving pose is not ambiguous.
 
+    I-15: the Observed model surface that `refine` fits to leaves out what lies below
+    `_pose_support_cut_mm` over the board, so board skin can't pull refinement or change the
+    fitness ranking. The coverage ratio uses the full observed surface and full CAD surface,
+    as on `main`, but the refined poses it compares come from the cut surface, so the D-061
+    class counts move slightly (see the I-15 amendment under D-061 in `docs/decisions.md`).
+
     A candidate that can't be refined (I-03's `ransac:0` is often an identity pose at fitness 0)
     is recorded in `failed` with its reason; if none can be refined, this raises. A model without
     provenance, or with no fully Observed face, is refused up front rather than being reported as
@@ -1030,13 +1147,13 @@ def check_ambiguity(
 
     model_vertices, model_faces, model_labels = _mesh_arrays(model, name="model")
     cad_vertices, cad_faces, _cad_labels = _mesh_arrays(cad, name="cad")
-    observed_model_faces = _observed_faces(model_faces, model_labels)
-    if observed_model_faces is None:
+    all_observed_faces = _observed_faces(model_faces, model_labels)
+    if all_observed_faces is None:
         raise ValueError(
             "check_ambiguity needs model provenance: without Observed/Unobserved labels no "
             "candidate can be refined on measured geometry."
         )
-    if len(observed_model_faces) == 0:
+    if len(all_observed_faces) == 0:
         raise ValueError(
             "check_ambiguity needs at least one fully Observed model face; refusing to judge "
             "the orientation on Unobserved or Inferred geometry alone."
@@ -1070,9 +1187,13 @@ def check_ambiguity(
     rmse_ratio: float | None = None
     coverage_ratio: float | None = None
     if runner_up is not None:
+        # The coverage ratio uses all Observed surface, not the support-cut subset that refine
+        # fits to. The cut helps refinement ignore board skin; the ratio sees the same surface
+        # as on main, though the refined poses it scores come from the cut, so the D-061 class
+        # counts shift slightly (I-15 amendment under D-061).
         observed_model_surface = _sample_surface(
             model_vertices,
-            observed_model_faces,
+            all_observed_faces,
             sample_count=DEFAULT_AMBIGUITY_SAMPLE_COUNT,
             seed=seed,
         )
@@ -1107,7 +1228,30 @@ def check_ambiguity(
         else:
             rmse_ratio = 1.0 if runner_up.inlier_rmse == 0.0 else math.inf
 
+    # I-16: a part on a different face from its CAD is flagged, not served clean.
+    handedness = check_handedness(
+        model_vertices,
+        model_faces,
+        cad_vertices,
+        cad_faces,
+        best.transformation,
+    )
+    if handedness.mismatched:
+        ambiguous = True
+
+    # I-18: a best pose that leaves the board plane is flagged, not served clean.
+    board_contact = (
+        check_board_contact(cad_vertices, best.transformation, board_surface)
+        if board_surface is not None
+        else None
+    )
+    pose_ambiguous = bool(ambiguous)
+    if board_contact is not None and board_contact.off_board:
+        ambiguous = True
+
     return AmbiguityCheck(
+        board_contact=board_contact,
+        pose_ambiguous=pose_ambiguous,
         orientation_ambiguous=bool(ambiguous),
         best=best,
         runner_up=runner_up,

@@ -74,7 +74,8 @@ does) but is a real scope mismatch worth a team decision before Tier 3 binds fea
 matches the contract's own committed example naming exactly, from either pool),
 `f"{feature_name}_high_sigma"` (out-of-plane pool Rescan), `f"{feature_name}_in_plane_high_sigma"`
 (in-plane pool Rescan -- kept distinct from the out-of-plane code so a report can say which
-pool's floor was the problem), plus the already-defined `registration.REASON_ORIENTATION_AMBIGUOUS`
+pool's floor was the problem), plus the already-defined `registration.REASON_ORIENTATION_AMBIGUOUS`,
+`registration.REASON_OFF_BOARD` (I-18: the best pose leaves the board plane; same Rescan path)
 and `"registration_failed"` (this module's own, for when registration/ambiguity/deviation
 couldn't be computed at all -- a best-effort post-reconstruction step, not a reconstruction
 failure).
