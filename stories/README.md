@@ -765,7 +765,7 @@ Full detail in each story file.
 | [P-37](P/P-37.md) | Write up the final report, the final presentation, and the Dec 2 work | — | nothing | Done | @TabeenRaoof |
 | [P-41](P/P-41.md) | Accuracy review: what ten calipered parts read on `main`, why walls are noisy, and the work it calls for | — | nothing | Done | @TabeenRaoof |
 | [P-42](P/P-42.md) | Write up the accuracy-testing stories from the 2026-11-24 run of `main` | 1.5 h | nothing | Done | @TabeenRaoof |
-| [P-43](P/P-43.md) | Bring the operating manual in step with `main`, as its final version | 4 h | nothing | Claimed | @TabeenRaoof |
+| [P-43](P/P-43.md) | Bring the operating manual in step with `main`, as its final version | 4 h | nothing | Done | @TabeenRaoof |
 
 ---
 
