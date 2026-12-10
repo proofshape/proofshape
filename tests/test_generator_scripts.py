@@ -45,6 +45,9 @@ _ENV_WITHOUT_THEME = {k: v for k, v in os.environ.items() if k != "PPTX_APPLY_TH
         ("build_midterm_deck.js", "midterm.pptx"),
         ("build_midterm_report.js", "report.docx"),
         ("build_expo_poster.js", "poster.pptx"),
+        ("build_final_deck.js", "final-deck.pptx"),
+        ("build_final_report.js", "final-report.docx"),
+        ("build_final_runbook.js", "final-runbook.docx"),
     ],
 )
 def test_generator_script_builds_a_nonempty_file(tmp_path, script_name, out_name):
