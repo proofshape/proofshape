@@ -44,10 +44,12 @@ rather than fabricated.
 ## R-36 · demo day on the M2 Max (runbook)
 
 D-072 runs the demo's reconstruction service on @TabeenRaoof's M2 Max (32 GB). The phone reaches
-it through the capture app's HTTPS dev server on the local network (D-049). That covers the
-integration runs, the Dec 2 backup recording and the live defense. Every step below was run at
-home on 2026-11-15 and 2026-11-16 (the figures are in `stories/R/R-36.md`). The defense-room
-rehearsal, which records which network works there, is still to come.
+it through the capture app's HTTPS dev server on the local network (D-049). It is the path for
+the integration runs (X-03, X-04), the backup recording (X-05, which is Blocked: no recording is
+recorded in the repository yet) and the final presentation (most likely Fri Dec 11; O-002 has no
+written course notice). Every step below was run at home on 2026-11-15 and 2026-11-16 (the figures
+are in `stories/R/R-36.md`). The rehearsal in the defense room or on its network was not run; see
+R-36's close-out.
 
 **Type each command block as shown.** zsh doesn't treat `#` as a comment at an interactive prompt,
 so the explanations are kept in the text, not in the commands.
@@ -143,10 +145,13 @@ chmod 600 ~/.proofshape_buyer_key
    had the hexagon's CAD on an s-04 order.
 
    **Fallback,** if the page misbehaves: create the order from terminal 2, then open
-   `https://<LAN-IP>:5173/?order=<order_code>` with the code it returns.
+   `https://<LAN-IP>:5173/?order=<order_code>` with the code it returns. The spec below is one
+   critical edge feature at 5 mm, the one G-15 used, above the 3.69 mm intake floor. Change the
+   `cad=` path to the CAD of the part being scanned. An empty spec (`{}`) creates an order that
+   never gets a verdict, only `verdict_not_available`.
 
    ```bash
-   printf '{}' > /tmp/proofshape-spec.json
+   printf '%s' '{"assumptions":[],"features":[{"name":"Outer edges","kind":"edge","critical":true,"tolerance_mm":5}]}' > /tmp/proofshape-spec.json
    curl -s -H "X-ProofShape-Buyer-Key: $PROOFSHAPE_BUYER_KEY" -F 'spec=@/tmp/proofshape-spec.json;type=application/json' -F 'cad=@fixtures/reference_cad/s04_triangular_prism_60-26-65x30mm.stl' http://127.0.0.1:8000/v1/orders
    ```
 
@@ -154,10 +159,12 @@ chmod 600 ~/.proofshape_buyer_key
    self-signed, so Safari warns that the connection isn't private. Choose *Show Details*, then
    *visit this website*, and confirm. Do this again if Safari asks after the dev server restarts.
    Then allow the camera and motion access.
-8. **Capture 25–30 frames** around the part until coverage reads 13/13, then press Finish.
-   Stay in the same Safari tab. Switching to another app is fine: if iOS reloads the page, it
-   offers the session back (C-24). At home, the model was back 31–51 s after Finish, and the
-   report link opens from the result.
+8. **Capture around the part until coverage reads 13/13.** The service then finishes the session
+   by itself (A-15), so expect about 13 frames: the Dec 3 hosted sessions each stopped at 13.
+   **Finish session** is the fallback if it doesn't. Write down the accepted frame count. Stay in
+   the same Safari tab. Switching to another app is fine: if iOS reloads the page, it offers the
+   session back (C-24). At home, before automatic finish, 15–23 frames gave a model 31–51 s after
+   Finish, and the report link opens from the result.
 
 ### If something goes wrong
 - **The phone shows "The service isn't reachable right now — wait a moment and try again."** The
