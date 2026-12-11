@@ -73,10 +73,11 @@ const DEVICES = [
 const A15 = { frames: 13, observed: "87.2%" };
 
 // Planted defect (G-05, G-09; issue #407's served dry run; PR #421's analysis on the re-shot
-// part, with I-14 and the ambiguity flag set aside; G-13's sweep; D-069; X-03 Blocked).
+// part, under I-14's flare exclusion with only the ambiguity flag set aside; G-13's sweep; D-069;
+// X-03 Blocked).
 const DEFECT = {
   shiftMm: 4,
-  served: "The served dry run (#407) returned Rescan for both parts at every specification.",
+  served: "The served dry run (#407) returned Rescan for both parts at every specification that passed intake.",
   analysis: "On the re-shot part (#421), both parts got the same verdicts: Rescan at a critical 3.7 mm, Fail at a non-critical 0.5 mm; both first Pass at 5.5 mm (G-13).",
   ladder: "D-069 cut the ladder to this one rung; the 8 mm top-face bump added on 11-21 (G-12) was not printed by the freeze.",
 };

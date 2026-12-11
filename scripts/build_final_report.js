@@ -23,9 +23,33 @@ const {
 } = require("docx");
 const F = require("./final_facts");
 
-const args = process.argv.slice(2);
-const idsAt = args.indexOf("--ids");
-const IDS = idsAt >= 0 ? JSON.parse(fs.readFileSync(args[idsAt + 1], "utf8")) : null;
+// Arguments: at most one output path, and `--ids <file>`. Anything else is refused, so a mistyped
+// flag can never turn the IDs file into the output path and overwrite it.
+const fail = (message) => {
+  console.error(message);
+  process.exit(2);
+};
+const DEFAULT_OUT = path.join(__dirname, "..", "submissions", "final-report.docx");
+let idsPath = null;
+const positional = [];
+for (let i = 2; i < process.argv.length; i++) {
+  const a = process.argv[i];
+  if (a === "--ids") {
+    idsPath = process.argv[++i];
+    if (!idsPath || idsPath.startsWith("-")) fail("--ids needs a file");
+  } else if (a.startsWith("-")) {
+    fail(`unknown option ${a}; usage: build_final_report.js [out.docx] [--ids <file>, with an out.docx outside the repository]`);
+  } else {
+    positional.push(a);
+  }
+}
+if (positional.length > 1) fail(`expected at most one output path, got ${positional.length}`);
+const OUT = path.resolve(positional[0] || DEFAULT_OUT);
+// The repository is public: a copy with student IDs must never be written inside it.
+if (idsPath && (positional.length === 0 || OUT.startsWith(path.resolve(__dirname, "..") + path.sep))) {
+  fail("--ids needs an explicit output path outside the repository: the IDs must never be committed");
+}
+const IDS = idsPath ? JSON.parse(fs.readFileSync(idsPath, "utf8")) : null;
 if (IDS) {
   const missing = F.TEAM.filter((m) => !IDS[m.name]).map((m) => m.name);
   if (missing.length) {
@@ -33,8 +57,6 @@ if (IDS) {
     process.exit(1);
   }
 }
-const positional = args.filter((a, i) => !a.startsWith("--") && (idsAt < 0 || i !== idsAt + 1));
-const OUT = positional[0] || path.join(__dirname, "..", "submissions", "final-report.docx");
 
 const ASSETS = path.join(__dirname, "..", "submissions", "assets");
 const PAGES_JSON = path.join(ASSETS, "final", "report-pages.json");
@@ -284,7 +306,7 @@ P(`G-07 asked whether σ predicts the real error, and calibrated the multiplier 
 
 H2("13.4 Planted defects");
 P("The proposal planned defects at several sizes. D-069 cut that to a single rung, a 4 mm hole shift: “The test now has a single rung, a 4 mm hole shift, so it can’t show a smallest detectable defect or test missing and excess material on a real print. The report states that limit instead of implying a ladder.” An 8 mm top-face bump was added on Nov 21 (G-12), but it was not printed by the freeze, and the integration test X-03 stayed blocked.");
-P(`The served dry run (#407) returned Rescan for both the control and the shifted part at every specification, because both poses were flagged ambiguous; a critical 0.5 mm tolerance was Unverifiable at intake. That run had no Gemini key, which under D-084 would by itself lower any Pass to Rescan, so X-03 has to be run with the key. That part had been photographed upside down, so it was re-shot (#421). On the re-shot part, with the board-flare exclusion and the ambiguity flag set aside, the two parts still got the same verdicts: Rescan at a critical 3.7 mm, Fail at a non-critical 0.5 mm. G-13’s tolerance sweep agrees: both first Pass at 5.5 mm. The control’s Fail comes from its bridged hole and wall flare, so it is not a detection either.`);
+P(`The served dry run (#407) returned Rescan for both the control and the shifted part at every specification that passed intake, because both poses were flagged ambiguous; the critical 0.5 mm tolerance tried on the shifted part was Unverifiable at intake. That run had no Gemini key, which under D-084 would by itself lower any Pass to Rescan, so X-03 has to be run with the key. That part had been photographed upside down, so it was re-shot (#421). On the re-shot part, under I-14’s board-flare exclusion and with only the ambiguity flag set aside, the two parts still got the same verdicts: Rescan at a critical 3.7 mm, Fail at a non-critical 0.5 mm. G-13’s tolerance sweep agrees: both first Pass at 5.5 mm. The control’s Fail comes from its bridged hole and wall flare, so it is not a detection either.`);
 CALLOUT("Result", "The 4 mm hole shift was not separated from its control. This is a negative result for this one rung, not a claim that every 4 mm defect is undetectable, and no detection rate, sensitivity or specificity is reported.", "amber");
 
 H2("13.5 Robustness");

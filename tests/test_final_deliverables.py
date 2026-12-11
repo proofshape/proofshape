@@ -89,6 +89,37 @@ def test_final_report_refuses_an_ids_file_that_misses_a_member(tmp_path):
 
 
 @needs_node
+def test_final_report_with_ids_refuses_to_write_inside_the_repository(tmp_path):
+    """Without an output path, --ids would overwrite the tracked submissions/final-report.docx."""
+    ids_path = tmp_path / "student-ids.json"
+    ids_path.write_text(json.dumps(FAKE_IDS))
+    tracked = REPO_ROOT / "submissions" / "final-report.docx"
+    inside = REPO_ROOT / "submissions" / "report-with-ids.docx"
+    before = tracked.read_bytes()
+
+    for args in (["--ids", str(ids_path)], [str(inside), "--ids", str(ids_path)]):
+        result = _node("build_final_report.js", *args)
+        assert result.returncode != 0
+        assert "outside the repository" in result.stderr
+
+    assert tracked.read_bytes() == before
+    assert not inside.exists()
+
+
+@needs_node
+def test_final_report_refuses_an_unknown_option(tmp_path):
+    """A mistyped --id must not turn the IDs file into the output path and overwrite it."""
+    ids_path = tmp_path / "student-ids.json"
+    ids_path.write_text(json.dumps(FAKE_IDS))
+
+    result = _node("build_final_report.js", "--id", str(ids_path))
+
+    assert result.returncode != 0
+    assert "unknown option --id" in result.stderr
+    assert json.loads(ids_path.read_text()) == FAKE_IDS
+
+
+@needs_node
 def test_deck_report_and_runbook_quote_the_same_key_figures(tmp_path):
     """P-39: every figure on a slide matches the report. The shared ones come from final_facts.js."""
     deck, report, runbook = (

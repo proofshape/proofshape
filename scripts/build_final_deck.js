@@ -445,7 +445,7 @@ const TEAM = Object.fromEntries(F.TEAM.map((m) => [m.short, m.name]));
       `Edge lengths in the board plane are much worse: ${F.ACCURACY.edge.p95Shown} mm over ${F.ACCURACY.edge.n} comparisons. With samples this small the p95 is simply the largest error, so these are provisional floors, not guarantees. ` +
       "The verdict uses them directly as floors, and the intake check uses 0.70 times the edge floor. G-13 re-checked both on the meshes of ten parts and kept them. " +
       `Speed: ${F.LATENCY.m2Range} from Finish to a measured model on three iPhone sessions, with the M2 Max laptop as the server. ` +
-      "And the planted defect: the served run gave Rescan for both the control and the 4 mm shifted-hole part at every spec. On the re-shot part, with the pose guards set aside, the two still got the same verdicts — Rescan at a critical 3.7 mm, Fail at a non-critical 0.5 mm. So we cannot claim we detect a 4 mm hole shift, and the plan's ladder was cut to that one rung. Now Mamadou.",
+      "And the planted defect: the served run gave Rescan for both the control and the 4 mm shifted-hole part at every spec that passed intake. On the re-shot part, with the ambiguity flag set aside, the two still got the same verdicts — Rescan at a critical 3.7 mm, Fail at a non-critical 0.5 mm. So we cannot claim we detect a 4 mm hole shift, and the plan's ladder was cut to that one rung. Now Mamadou.",
   });
   card(s, X0, 1.95, 6.0, 4.65);
   T(s, "95TH-PERCENTILE ABSOLUTE ERROR VS CALIPERS", { x: X0 + 0.3, y: 2.1, w: 5.5, h: 0.28, fontSize: 11, bold: true, color: C.teal, charSpacing: 1.2 });
@@ -470,7 +470,7 @@ const TEAM = Object.fromEntries(F.TEAM.map((m) => [m.short, m.name]));
     { x: 7.25, y: 3.0, w: 5.2, h: 0.95, fontSize: 15, color: C.ink });
   rect(s, 6.95, 4.35, 5.78, 2.25, C.paleAmber);
   T(s, "4 mm hole shift: not separated", { x: 7.25, y: 4.5, w: 5.3, h: 0.5, fontFace: HEAD, fontSize: 22, bold: true, color: C.amber });
-  T(s, "Served run: both parts Rescan at every spec (#407). Re-shot analysis: the same verdicts as the control — Rescan at a critical 3.7 mm, Fail at a non-critical 0.5 mm (#421). No defect-detection claim.",
+  T(s, "Served run: both parts Rescan at every spec past intake (#407). Re-shot analysis: the same verdicts as the control — Rescan at a critical 3.7 mm, Fail at a non-critical 0.5 mm (#421). No defect-detection claim.",
     { x: 7.25, y: 5.02, w: 5.3, h: 1.5, fontSize: 14, color: C.ink });
 }
 
