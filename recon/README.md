@@ -48,8 +48,8 @@ it through the capture app's HTTPS dev server on the local network (D-049). It i
 the integration runs (X-03, X-04), the backup recording (X-05, which is Blocked: no recording is
 recorded in the repository yet) and the final presentation (most likely Fri Dec 11; O-002 has no
 written course notice). Every step below was run at home on 2026-11-15 and 2026-11-16 (the figures
-are in `stories/R/R-36.md`). The rehearsal in the defense room or on its network was not run; see
-R-36's close-out.
+are in `stories/R/R-36.md`). The rehearsal in the defense room or on its network was not run. The
+team waived it, and the go/no-go rule below applies instead (R-36, 2026-12-10).
 
 **Type each command block as shown.** zsh doesn't treat `#` as a comment at an interactive prompt,
 so the explanations are kept in the text, not in the commands.
@@ -165,6 +165,18 @@ chmod 600 ~/.proofshape_buyer_key
    the same Safari tab. Switching to another app is fine: if iOS reloads the page, it offers the
    session back (C-24). At home, before automatic finish, 15–23 frames gave a model 31–51 s after
    Finish, and the report link opens from the result.
+
+### Go / no-go on the day (agreed on #371, 2026-12-10)
+- **Check before going live.** In the room, before the presentation, run one session end to end
+  on the network you'll present on: the room's Wi-Fi, or the iPhone's Personal Hotspot with the
+  Mac joined to it. It passes when the report opens on the phone. Note the network and the time
+  from Finish to model.
+- **No check, or a failed check: no live demo.** Show the saved report instead.
+- **If the live run fails during the talk,** or the model isn't back 2 minutes after Finish,
+  switch to the saved report. Don't troubleshoot in front of the audience.
+- **The saved report** is the offline copy of `sess_5216bb4622da`'s report (Pass, 2026-11-30),
+  a single HTML file on the M2 Max. Open it once with Wi-Fi off before the talk, and check that
+  the verdict and the 3D model show.
 
 ### If something goes wrong
 - **The phone shows "The service isn't reachable right now — wait a moment and try again."** The
