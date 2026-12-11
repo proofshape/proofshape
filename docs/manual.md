@@ -16,7 +16,7 @@ carries a status:
 | **Planned** | Designed and specified, not built. The story that will build it is named. |
 | **Undecided** | Genuinely open. Do not assume a behaviour here. |
 
-**Where things stand (checked against `main` at `20097b9` on 2026-12-05).** The whole path works
+**Where things stand (checked against `main` at `7bb0639` on 2026-12-10).** The whole path works
 end to end. A buyer creates an order with a CAD and a tolerance table (§4). A supplier prints the
 board, shoots a guided orbit on a phone and finishes (§5). The service reconstructs a metric
 model, registers the CAD to it, and returns one of the four verdicts with a condition report
@@ -45,9 +45,9 @@ README; this is only which one to reach for.
 | You want | Do this | Where |
 |---|---|---|
 | The capture app on a real phone, without the service | `npm run dev:device` in `capture/`, then open the printed `https://<LAN-IP>:<port>` on a phone on the same Wi-Fi and accept the self-signed certificate once. It answers from a **mock service** with a canned model; enter the order code `PO-48213-A`. | [`capture/README.md`](../capture/README.md) |
-| Real photos through the real service, without a phone | `scripts/smoke_r14.py` with a golden capture folder. Run on its own, it starts the service in-process. With `--base-url` it drives a running service, and then needs `PROOFSHAPE_ENDPOINT_TOKEN` (any value, locally) and `PROOFSHAPE_BUYER_KEY`, because it creates its own order. On the M2 Max, 30 golden frames reconstructed in 47–50 s (R-36). | [`recon/README.md`](../recon/README.md), R-14, R-36 |
-| A real phone session against the real service (the demo host) | **Works now**, on a Mac (D-049, R-36). Terminal 1: `PROOFSHAPE_RECON_DEVICE=mps PROOFSHAPE_BUYER_KEY=<key> GEMINI_API_KEY=<key> uvicorn recon.service:app --host 127.0.0.1 --port 8000 --workers 1`. Terminal 2, in `capture/`: `PROOFSHAPE_RECON_PROXY=http://127.0.0.1:8000 npm run dev:device`. Then create the order on `https://<LAN-IP>:5173/buyer.html`, with the buyer key and the CAD of the part being scanned (§4), and open the capture link it gives on the phone. The real service refuses any order code that isn't in its store. Without a Gemini key, no part can Pass (§8.2, D-084). | [`capture/README.md`](../capture/README.md), [`recon/README.md`](../recon/README.md), R-36 |
-| The hosted capture page | `https://proofshape.github.io/proofshape/`. Outside an approved window it shows "Reconstruction service is not configured for this hosted build yet" and captures nothing. Each window on the AWS service is run by the team, approved on its own, capped, and rolled back afterwards (C-21, D-072). | [`docs/c21-expo-runbook.md`](c21-expo-runbook.md), C-21 |
+| Real photos through the real service, without a phone | `scripts/smoke_r14.py` with a golden capture folder. Run on its own, it starts the service in-process. With `--base-url` it drives a running service, and then needs `PROOFSHAPE_ENDPOINT_TOKEN` (any value, locally) and `PROOFSHAPE_BUYER_KEY`, because it creates its own order. In R-36's home runs on the M2 Max, 30 golden frames reconstructed in 47–50 s. | [`recon/README.md`](../recon/README.md), R-14, R-36 |
+| A real phone session against the real service (the demo host) | **Works now**, on a Mac (D-049, R-36). Follow the R-36 runbook. Its one-time setup installs what `scripts/bootstrap_dev_env.sh` doesn't: torch, torchvision, VGGT and the 4.7 GB VGGT weights. It also keeps the buyer key in a file readable only by you, and asks for the Gemini key without showing it. Then the runbook starts the service and the capture app's dev server, and you create the order on `buyer.html` at the address the dev server prints, with the buyer key and the CAD of the part being scanned (§4). Open the capture link it gives on the phone. The real service refuses any order code that isn't in its store. Without a Gemini key, no part can Pass (§8.2, D-084). | [R-36 runbook](../recon/README.md#r-36--demo-day-on-the-m2-max-runbook), [`capture/README.md`](../capture/README.md), R-36 |
+| The hosted capture page | `https://proofshape.github.io/proofshape/`. Outside an approved window it shows "Reconstruction service is not configured for this hosted build yet" and captures nothing. Each window on the AWS service is run by the team, approved on its own, capped, and rolled back afterwards (C-21, D-072). The last windows approved were two on the Dec 5 expo day, with public HTTPS for supervised visitors. The repository doesn't record whether they ran. Any later public window, a final-presentation one included, needs its own explicit approval (C-21). | [`docs/c21-expo-runbook.md`](c21-expo-runbook.md), [`docs/dec5-expo-authorization.md`](dec5-expo-authorization.md), [`docs/dec5-public-https-amendment.md`](dec5-public-https-amendment.md), C-21 |
 | The shared cloud GPU (Lightning) | **Unavailable.** Its credits ran out on 2026-10-07, and nothing stops an idle deployment, so nothing caps its cost (D-072, #107). R-15's runbook is kept for reference only. | [`recon/README.md`](../recon/README.md), R-15 |
 
 ---
@@ -60,7 +60,8 @@ ProofShape turns a smartphone into a **coarse 3D inspection tool** for manufactu
 supplier places a part on a printed reference sheet, photographs it with on-screen guidance, and
 gets back a metric 3D model in the browser. If the buyer uploaded a CAD file, the system aligns
 the model to it and returns a **Pass / Fail / Rescan / Unverifiable** report with a deviation
-heatmap, so gross defects are caught before the part ships.
+heatmap. It is meant to screen for gross shape errors before the part ships, and it doesn't
+guarantee to catch them: a planted 4 mm hole shift read like its control (§8.2, #407).
 
 **Read this part carefully, because it is the whole basis on which the report can be trusted:**
 
@@ -753,7 +754,7 @@ rather than reshooting blindly.
 
 | You want | Read |
 |---|---|
-| How to run the app or the service | [`capture/README.md`](../capture/README.md), [`recon/README.md`](../recon/README.md) |
+| How to run the app or the service | [`capture/README.md`](../capture/README.md), [`recon/README.md`](../recon/README.md) (the demo host: the [R-36 runbook](../recon/README.md#r-36--demo-day-on-the-m2-max-runbook)) |
 | What a term means | [`docs/glossary.md`](glossary.md) |
 | Why something works this way | [`docs/decisions.md`](decisions.md) |
 | The full technical proposal | [`submissions/`](../submissions/) |
@@ -783,10 +784,12 @@ reasoning — the reasoning belongs in `docs/decisions.md` and drifts if copied.
 floor, latency: if the number does not exist yet, say it does not exist yet and name the milestone
 that will produce it.
 
-*Last checked against `main` at `20097b9` on 2026-12-05 (P-43). Before that, the last whole
-check was on 2026-10-17 (P-17); in between, each story updated only its own paragraphs, so the
-rest drifted. C-13's lines were flipped from In review to Works now in the pull request that
-merged it (#146).*
+*Last checked against `main` at `7bb0639` on 2026-12-10 (P-43): the whole manual at `20097b9` on
+2026-12-05, then everything that merged after it, which changed only documents and story files
+(the R-36 runbook, the Dec 5 expo approvals, and the P-40 and R-36 close-outs). Before that, the
+last whole check was on 2026-10-17 (P-17); in between, each story updated only its own
+paragraphs, so the rest drifted. C-13's lines were flipped from In review to Works now in the
+pull request that merged it (#146).*
 
 
 ## VLM capture observations (A-01)
