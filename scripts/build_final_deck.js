@@ -639,7 +639,7 @@ const TEAM = Object.fromEntries(F.TEAM.map((m) => [m.short, m.name]));
       "Mamadou: the reconstruction endpoint, viewer and report, buyer page, order store and board sheet, the served capture agent, AWS hosting and the Android test. " +
       "Yashi: the core reconstruction, provenance and uncertainty, deviation, verdict and intake, the agent and parser, and the calibration of the floors. " +
       "Tabeen: board detection, registration, the physical parts and photo sets, the completion prototype, the capture viewfinder and the demo host. " +
-      "Now the demo: a real order on the buyer page, a guided capture on the phone, and the model and the report. If the live run fails, we say so and play the recording.",
+      "Now the demo: a real order on the buyer page, a guided capture on the phone, and the model and the report. If the check before the talk failed, or the live run fails, we say so and open a saved report from a real session.",
   });
   const people = [
     [TEAM.Mamadou, ["Reconstruction endpoint, calibration, σ report (R-03, R-14, R-19)", "Viewer, heatmap, report page (C-11, C-12, C-14, C-15)", "Buyer page, order store, board sheet (C-16, C-17, R-34)", "Served agent, AWS hosting, Android (A-15, C-21, C-23)"]],
@@ -659,7 +659,7 @@ const TEAM = Object.fromEntries(F.TEAM.map((m) => [m.short, m.name]));
   T(s, "Buyer → phone → model → report", { x: 9.9, y: 2.45, w: 2.65, h: 0.85, fontFace: HEAD, fontSize: 18, bold: true, color: C.white });
   T(s, "1  A real order on the buyer page\n2  Guided capture on the phone\n3  The model and the report",
     { x: 9.9, y: 3.35, w: 2.7, h: 1.3, fontSize: 12, color: "C7E6E4", paraSpaceAfter: 4 });
-  T(s, "Fallback: the dated recording or saved real reports, labelled as recorded.", { x: 9.9, y: 4.75, w: 2.7, h: 0.7, fontSize: 11, italic: true, color: "B6CAD6" });
+  T(s, "Live only after a check session passes on this network; otherwise a saved real report, labelled as saved.", { x: 9.9, y: 4.6, w: 2.7, h: 0.85, fontSize: 11, italic: true, color: "B6CAD6" });
   T(s, "REFERENCES", { x: X0, y: 5.72, w: 3, h: 0.25, fontSize: 10, bold: true, color: C.teal, charSpacing: 1.5 });
   T(s, "Wang et al., VGGT: Visual Geometry Grounded Transformer, CVPR 2025 · Garrido-Jurado et al., fiducial markers, Pattern Recognition 2014 · " +
     "Curless & Levoy, volumetric range-image fusion, SIGGRAPH 1996 · Umeyama, least-squares similarity transform, IEEE TPAMI 1991 · " +

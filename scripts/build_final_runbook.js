@@ -107,7 +107,9 @@ const body = [
   ...H1("Before entering the room", "2 · Pre-flight"),
   PH("Tabeen: host and physical setup"),
   ...BUL([
-    "The M2 Max runs the service from main as of the code freeze, started per R-36’s demo-host runbook (#371). Do one full capture on it in the room before the session starts: the sprint plan’s rule is never to demo live on a laptop that hasn’t been tested in the room.",
+    "The M2 Max runs the service from main as of the code freeze, started per R-36’s demo-host runbook (recon/README.md, #371).",
+    "**Go / no-go (R-36, agreed on #371):** in the room, before the presentation, run one session end to end on the network you’ll present on: the room’s Wi-Fi, or the iPhone’s Personal Hotspot with the Mac joined to it. It passes when the report opens on the phone; note the network and the time from Finish to model. **No check, or a failed check: no live demo.** Show the saved report instead.",
+    "The saved report is ready: the offline copy of sess_5216bb4622da’s report (Pass, Nov 30), a single HTML file on the M2 Max. Open it once with Wi-Fi off and check that the verdict and the 3D model show.",
     "The printed board is the 100%-scale sheet; the part on the table matches the CAD that will be uploaded; a charger is plugged in.",
     "No AWS. No window is authorized for Dec 11; C-21 and D-072 need a separate, explicit authorization for any paid run.",
   ]),
@@ -126,7 +128,7 @@ const body = [
   PH("All three"),
   ...BUL([
     "The deck is on the presenting machine as .pptx and .pdf, with a copy on a USB drive; the speaker notes are visible on the presenter view.",
-    "The fallback is ready: the offline recording prepared for the Dec 5 expo, if it plays on this laptop and its date is known, and the saved real reports.",
+    "The fallback is the saved report (above) and the Dec 3 report PDFs. There is no recorded demo to play: X-05 is still Blocked, and R-36’s rule doesn’t rely on one.",
   ]),
 
   ...H1("Show the workflow, not a forced verdict", "3 · Live demo"),
@@ -140,15 +142,15 @@ const body = [
   ...callout("Rules.", "Interpret the verdict the system gives: Pass, Fail, Rescan or Unverifiable are all the product working. Never restart to get a better verdict, never change a tolerance to force a Pass, and never imply the 4 mm hole shift was detected: it was not separated from its control."),
 
   ...H1("If something fails", "4 · Fallback"),
-  P("Say what happened, in plain words, then move to the fallback. Label anything recorded as recorded, with its date."),
+  P("Say what happened, in plain words, then move to the saved report. Don’t troubleshoot in front of the audience, and label anything saved as saved, with its date."),
   ...table([2.0, 2.6, 2.4], ["What happens", "Do", "Say"], [
-    ["The service or the network is down", "Switch to the recording, or open the saved Dec 3 reports.", "“The live service is unavailable; this is a recording from <date>.”"],
-    ["Camera or motion permission fails", "Check Safari’s settings for the site, once; otherwise use the prepared order and the fallback.", "“Permissions failed on this phone; here is the same flow recorded.”"],
-    ["Reconstruction runs past 2 minutes", "Go on with the saved report; come back if it finishes.", "“While it runs, here is a finished report.”"],
+    ["The go/no-go check failed, or the service or network is down", "No live demo. Open the saved report (sess_5216bb4622da, Nov 30).", "“The live service isn’t available here; this is the saved report from a real session on November 30.”"],
+    ["Camera or motion permission fails", "Check Safari’s settings for the site, once; otherwise open the saved report.", "“Permissions failed on this phone; here is the saved report from a real session.”"],
+    ["The model isn’t back 2 minutes after Finish", "Switch to the saved report (R-36’s rule).", "“While it runs, here is a finished report from a real session.”"],
     ["The verdict is Rescan", "Open the report and read the reason code.", "“It asks for a rescan when the evidence is weak. That is the safe answer.”"],
     ["Gemini is unavailable", "Carry on: the deterministic policy guides and finishes. Type the tolerance table by hand.", "“The AI is optional at every step; the geometry still decides.”"],
   ], { size: 17 }),
-  ...callout("Never.", "Start AWS without a new authorization, present a recording as live, or disable an uncertainty check to get a favourable result."),
+  ...callout("Never.", "Start AWS without a new authorization, present a saved report as live, or disable an uncertainty check to get a favourable result."),
 
   ...H1("Short answers to likely questions", "5 · Q&A"),
   ...table([2.1, 4.9], ["Question", "Answer"], [
@@ -175,7 +177,7 @@ const body = [
     ["Slides 1–5 / 6–10 / 11–15", "", ""],
     ["Demo: live or fallback, and time", "", ""],
     ["What went wrong, and the fix", "", ""],
-    ["Recording kept at", "", ""],
+    ["Go/no-go check: network, result, Finish → model", "", ""],
   ], { size: 18 }),
 ];
 
