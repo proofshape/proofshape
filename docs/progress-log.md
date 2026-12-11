@@ -3209,3 +3209,30 @@ visitor sees has no developer text.
 **Result:** 6 h actual vs 4 h estimate, separate from C-23. PR #338 merged as `7171bbb`; both Python and TypeScript CI passed on `a8aa83c`. Both C-21 and C-23 are Done in the main index.
 **Evidence:** [C-21](../stories/C/C-21.md) and [runbook](c21-expo-runbook.md). Latest UI polish #479 was already merged and its Pages build/deploy [47301665154](https://github.com/proofshape/proofshape/actions/runs/47301665154) succeeded.
 **Next:** story completion is not Dec 5 expo authorization. Require separate go-ahead, previous schedule reconciliation, automatic stop armed, trusted TLS, current allowlist, unchanged budgets, prior-token HTTP 401 and host cleanup before public publication, D-072 checks, and Stage C after the window. Actual stale-token rejection has not yet been tested; no new AWS boot requested. Use M2/recording if a gate fails.
+
+## 2026-12-10 — R-36 Done: the M2 Max demo-day runbook, closed without the room rehearsal (PR #371)
+
+**Who:** @TabeenRaoof. @mbj1994 and @dalwalyk reviewed, and both approved the final head, `bd19e27`.
+**What changed:**
+- **The runbook** is in `recon/README.md`, "R-36 · demo day on the M2 Max". It covers setup from a clean checkout, the service, the phone path, the order through `buyer.html` with a `curl` fallback, the certificate, what to do when something fails, the memory ceiling (about 14 phone frames on an 18 GB Mac, #146), and shutting down. Two stale lines saying the service accepts any order code were corrected, in `recon/README.md` and `capture/README.md`.
+- **Fixed at @mbj1994's review (2026-12-09):** the `curl` fallback sends a one-feature spec (a critical edge at 5 mm) instead of `{}`, which got no verdict. Step 8 expects automatic finish at 13/13 (A-15). The runbook no longer calls X-05's recording available or the presentation date settled.
+- **Criterion 2, the rehearsal in the defense room or on its network, was not run.** It is waived by team agreement on #371 (2026-12-10), and a go/no-go rule replaces it. No live demo runs on a network that wasn't tested that day. If the check session in the room fails or can't run, or the live run fails or the model isn't back 2 minutes after Finish, the team shows the saved offline report (`sess_5216bb4622da`, Pass, 2026-11-30). Both approvals of `bd19e27` record the agreement.
+- **How it merged:** #371, as `27cd464`.
+
+**Command / how to reproduce:** the runbook's steps. The records are in `stories/R/R-36.md`.
+**Result:** 1 h actual against an estimate of 3 h, as reported by @TabeenRaoof. Criteria 1, 3 and 4 are met; criterion 2 was not run, and is waived. The home pre-check (2026-11-15/16, home Wi-Fi) measured 31–51 s from Finish to model for 15–23 iPhone frames, and 47–50 s for the 30 golden frames. The service was stopped for 91 s and 138 s mid-session, and both sessions recovered.
+**Concluded:** the M2 Max path works on a home network and is written down. No network the presentation might use, campus Wi-Fi or the iPhone's hotspot, has been tested with it. The M2 Max never ran at the Dec 5 expo.
+**Next:** before the final presentation (most likely Fri Dec 11; O-002 has no written course notice), open the saved report with Wi-Fi off, and pass the check session on the presenting network before any live demo. X-05 stays Blocked.
+
+## 2026-12-10 — P-40 Done: the expo poster, printed and shown at the Dec 5 expo (PR #437, PR #425, PR #491)
+
+**Who:** @TabeenRaoof. @dalwalyk and @mbj1994 reviewed. #491 merged on @mbj1994's approval; @dalwalyk's agreement to the waiver is their review 6275067436.
+**What changed:**
+- **The poster** is 48 × 27 in, landscape, on the SFBU template the team was given. `scripts/build_expo_poster.js` builds `submissions/expo-poster.pptx`, and `scripts/render_expo_figures.py` the figures. The 3D figure is real pipeline output from s-04, labelled "76% of its surface area observed". The results are four cards, each scoped to what was measured, and each AI feature carries a status badge. Figures and limits are as they stood at print (2026-11-23). The print copy adds the members' student IDs from a file outside git.
+- **Printed and shown:** SFBU printed it from the file @TabeenRaoof sent the professor on 2026-11-24, and it was shown at the expo on 2026-12-05, where ProofShape placed third.
+- **One criterion waived:** "the file that went to print is the committed one, and the completion record gives the print size" is not verified. The printed size and which file was sent weren't recorded, by the owner's decision. The team waived the criterion on #491 (2026-12-09), as the documented waiver @mbj1994 asked for.
+- **How it merged:** the claim is #437 (`e63fa92`), the poster #425 (`3c85670`), and the close-out #491 (`7bb0639`).
+
+**Result:** 1 h actual against an estimate of 1 h, as reported by @TabeenRaoof. Third place at the expo.
+**Concluded:** the poster is on `main` and was used at the expo. Whether the printed copy matches the committed file isn't known.
+**Next:** nothing for P-40.
