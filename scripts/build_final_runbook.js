@@ -74,7 +74,7 @@ function callout(label, text, tone = "amber") {
     new Table({
       width: { size: DXA(W_IN), type: WidthType.DXA }, columnWidths: [DXA(W_IN)],
       borders: { top: none, bottom: none, right: none, insideHorizontal: none, insideVertical: none, left: { style: BorderStyle.SINGLE, size: 24, color: edge } },
-      rows: [new TableRow({ children: [new TableCell({
+      rows: [new TableRow({ cantSplit: true, children: [new TableCell({
         width: { size: DXA(W_IN), type: WidthType.DXA }, shading: { fill, type: ShadingType.CLEAR, color: "auto" },
         margins: { top: 100, bottom: 100, left: 180, right: 180 },
         children: [new Paragraph({ spacing: { after: 0 }, children: [new TextRun({ text: `${label}  `, bold: true, color: edge, size: 19 }), ...runs(text, { size: 19 })] })],
@@ -99,7 +99,7 @@ const body = [
     ["Tabeen Raoof", "1–5", "Opening, the problem, the workflow, ground truth (board and parts), supplier capture", "about 4 min"],
     ["Yashi Dalwala", "6–10", "Reconstruction, provenance and the viewer, AI components, the four verdicts, measured results", "about 4 min"],
     ["Mamadou Jallow", "11–15", "Buyer intake, the report, real-phone tests, what doesn’t work yet, contributions", "about 4 min"],
-    ["All three", "Demo", "Intake Unverifiable → real order → guided capture → model and report (section 3)", "about 4 min"],
+    ["All three", "Demo", "Real order → guided capture → model and report (section 3)", "about 4 min"],
     ["All three", "Q&A", "Each answers for their own stories; section 5 has short answers", "as allowed"],
   ]),
   P("The speaker notes in the deck are the talk track for each slide. Hand-offs: Tabeen → Yashi after slide 5, Yashi → Mamadou after slide 10, Mamadou → demo after slide 15."),
@@ -114,7 +114,8 @@ const body = [
   PH("Mamadou: buyer page, capture and report"),
   ...BUL([
     "The buyer page opens on the presenting laptop, and the capture link opens on the demo iPhone with camera and motion permissions already granted.",
-    `Prepare two orders in advance as a backup: the 1.0 mm critical edge (expected Unverifiable) and a real order whose critical tolerances are all at least ${A.inPlaneThresholdMm} mm. Don’t reuse expired demo orders or codes.`,
+    `Prepare a real order in advance as a backup, with every critical tolerance at least ${A.inPlaneThresholdMm} mm. Don’t reuse expired demo orders or codes.`,
+    "Don’t demo the 1.0 mm Unverifiable case live: at the freeze the buyer page doesn’t show the intake result (it appears in the report). Slide 11 explains the rule instead.",
     "The report link of the prepared order opens, and the Dec 3 report PDFs are on the laptop.",
   ]),
   PH("Yashi: interpretation"),
@@ -131,11 +132,10 @@ const body = [
   ...H1("Show the workflow, not a forced verdict", "3 · Live demo"),
   ...table([0.35, 1.0, 2.55, 3.1], ["#", "Who", "Do", "Say, and what to expect"], [
     ["1", "Tabeen", "Hold up the part, then place it in the middle of the printed board.", "“The board’s squares are a known 20 mm, so every photo carries real millimetres.”"],
-    ["2", "Mamadou", "On the buyer page, upload the CAD and enter a **critical edge of 1.0 mm**. Run the pre-check.", `Expect **Unverifiable** before any photo. “1.0 mm is below 0.70 × 5.278 = ${A.inPlaneThresholdMm} mm, the most the method can check in-plane, so we decline now instead of charging for a scan that can’t answer.”`],
-    ["3", "Mamadou", "Change to the real specification (every critical tolerance ≥ 3.6946 mm) and create the order. Show the order code, the capture link and the board sheet.", "“Above the threshold, the order can proceed. That is not a promise of a Pass.” Don’t show keys or tokens on screen."],
-    ["4", "Tabeen", "Open the capture link on the iPhone. Walk around the board following the arrow until the orbit is complete.", "Point out the on-target indicator, and a rejected photo if one happens: “Blurred or duplicate photos are refused on the phone.” Only accepted photos move the counter."],
-    ["5", "Tabeen", "Let the assistant finish the session, or tap Finish.", `Reconstruction takes about half a minute to a minute on the M2 Max (${F.LATENCY.m2Range} in R-36’s runs). Talk through what the service is doing while it runs.`],
-    ["6", "Yashi", "Orbit the model, then open the report.", "“Blue is what the cameras saw; grey never counts. Observed fraction is coverage, not accuracy.” Read out the verdict, whatever it is, and its reasons."],
+    ["2", "Mamadou", `On the buyer page, upload the CAD, enter the real specification (every critical tolerance ≥ ${A.inPlaneThresholdMm} mm) and create the order. Show the order code, the capture link and the board sheet.`, `“The service checked these tolerances when the order was created. A critical edge of 1.0 mm would have made it Unverifiable: that is below 0.70 × 5.278 = ${A.inPlaneThresholdMm} mm, and today it shows in the report, not on this page. Above the threshold the order proceeds. That is not a promise of a Pass.” Don’t show keys or tokens on screen.`],
+    ["3", "Tabeen", "Open the capture link on the iPhone. Walk around the board following the arrow until the orbit is complete.", "Point out the on-target indicator, and a rejected photo if one happens: “Blurred or duplicate photos are refused on the phone.” Only accepted photos move the counter."],
+    ["4", "Tabeen", "Let the assistant finish the session, or tap Finish.", `Reconstruction takes about half a minute to a minute on the M2 Max (${F.LATENCY.m2Range} in R-36’s runs). Talk through what the service is doing while it runs.`],
+    ["5", "Yashi", "Orbit the model, then open the report.", "“Blue is what the cameras saw; grey never counts. Observed fraction is coverage, not accuracy.” Read out the verdict, whatever it is, and its reasons."],
   ], { size: 17 }),
   ...callout("Rules.", "Interpret the verdict the system gives: Pass, Fail, Rescan or Unverifiable are all the product working. Never restart to get a better verdict, never change a tolerance to force a Pass, and never imply the 4 mm hole shift was detected: it was not separated from its control."),
 
@@ -155,7 +155,7 @@ const body = [
     ["Can it replace a CMM?", `No. It is coarse screening. Against calipers, heights read within ${A.height.p95Mm} mm (95th percentile, n = ${A.height.n}) but in-plane edges only within ${A.edge.p95Mm} mm (n = ${A.edge.n}), and the samples are small.`],
     ["Why is in-plane error so much larger?", "Edge lengths depend on locating the part’s walls and corners, which is noisier than the top face above the board: the edge fit varies between tool versions and photo sets (#405), and fusion loses some edge material (R-43). With 11 comparisons, the 95th percentile is simply the worst one."],
     ["What does Gemini decide?", "Nothing about dimensions. It checks sampled photos, guides capture and drafts the tolerance table for the buyer to confirm. A failed photo check can turn a Pass into Rescan, never into a Fail."],
-    ["Why Unverifiable?", "A critical tolerance tighter than the method can check is declined at intake, before anyone pays for a capture."],
+    ["Why Unverifiable?", "A critical tolerance tighter than the method can check makes the order Unverifiable as soon as it is created, before any photo. At the freeze the buyer page doesn’t show that yet; it appears in the report, so showing it there and stopping the capture is the next step."],
     ["Did you detect the planted defect?", "No. The 4 mm hole shift got the same verdicts as its control in the served run and in the follow-up analysis. The ladder was cut to that one rung (D-069), so we report no detection rate."],
     ["What did the phone tests prove?", "That the hosted workflow runs end to end on iOS and Android. The three sessions were different parts and conditions, so they are not an accuracy comparison."],
     ["How do you stop unseen surface being measured?", "Every vertex carries a provenance label; only Observed vertices are measured; a contract test fails if an unobserved region is ever counted (D-005, I-08)."],

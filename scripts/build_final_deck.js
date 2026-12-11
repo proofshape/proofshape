@@ -408,7 +408,7 @@ const TEAM = Object.fromEntries(F.TEAM.map((m) => [m.short, m.name]));
     ["PASS", C.teal, C.paleTeal, "Every reading within tolerance with small enough uncertainty, a region counts, and the pose and photo checks are clean."],
     ["FAIL", C.red, C.paleRed, "An observed reading exceeds the tolerance by more than the uncertainty allowance."],
     ["RESCAN", C.amber, C.paleAmber, "Evidence is weak, missing or ambiguous — including an uncertain CAD pose."],
-    ["UNVERIFIABLE", C.blue, C.paleBlue, "A critical tolerance is tighter than the method can check; decided before capture."],
+    ["UNVERIFIABLE", C.blue, C.paleBlue, "A critical tolerance is tighter than the method can check; decided when the order is created."],
   ];
   outs.forEach(([h, col, pale, b], i) => {
     const x = X0 + (i % 2) * (CW / 2 + 0.1), y = 1.95 + Math.floor(i / 2) * 1.32;
@@ -462,7 +462,7 @@ const TEAM = Object.fromEntries(F.TEAM.map((m) => [m.short, m.name]));
     rect(s, X0 + 0.3, y + 0.42, v * scale, 0.42, col);
     T(s, lab, { x: X0 + 0.4 + maxW, y: y + 0.36, w: 1.3, h: 0.52, fontFace: NUM, fontSize: 20, bold: true, color: C.navy, valign: "middle" });
   });
-  T(s, `The verdict uses these as its floors. Intake declines a critical hole or edge tolerance below 0.70 × 5.278 = ${F.ACCURACY.inPlaneThresholdMm} mm. G-13 re-checked both floors on the meshes of ten parts and kept them.`,
+  T(s, `The verdict uses these as its floors. Intake marks an order Unverifiable if a critical hole or edge tolerance is below 0.70 × 5.278 = ${F.ACCURACY.inPlaneThresholdMm} mm. G-13 re-checked both floors on the meshes of ten parts and kept them.`,
     { x: X0 + 0.3, y: 5.45, w: 5.4, h: 0.95, fontSize: 12.5, color: C.slate });
   rect(s, 6.95, 1.95, 5.78, 2.2, C.paleTeal);
   T(s, F.LATENCY.m2Range, { x: 7.25, y: 2.1, w: 5.2, h: 0.85, fontFace: NUM, fontSize: 40, bold: true, color: C.teal });
@@ -479,20 +479,21 @@ const TEAM = Object.fromEntries(F.TEAM.map((m) => [m.short, m.name]));
   const s = pres.addSlide();
   frame(s, {
     n: 11, eyebrow: "10 / Buyer workflow", title: "Check the specification before asking for photos",
-    sub: "The intake pre-check compares each critical tolerance with what the method has been shown to measure.",
+    sub: "When the order is created, the service compares each critical tolerance with what the method has been shown to measure.",
     presenter: TEAM.Mamadou,
     builtBy: "Mamadou C-16, C-17, R-34, I-10 · Yashi A-03, I-09",
     notes:
       "MAMADOU (about 50 s). The buyer side. The buyer uploads the CAD, types or parses the tolerances — the Gemini parser proposes rows, the buyer confirms — and marks which features are critical. " +
-      `Before any photo is taken, the pre-check compares each critical tolerance with our measured floors. A critical edge of 1.0 mm is below the in-plane threshold, 0.70 × 5.278 = ${F.ACCURACY.inPlaneThresholdMm} mm, so the order is Unverifiable at intake — we decline it instead of charging for a scan that cannot answer. ` +
-      "A tolerance above the threshold lets the order proceed; it does not promise a Pass. Then the buyer gets an order code, a capture link and a printable board sheet with the code and a QR code. This example is the implemented arithmetic; I'll show it live in the demo.",
+      `When the order is created, before any photo exists, the service compares each critical tolerance with our measured floors. A critical edge of 1.0 mm is below the in-plane threshold, 0.70 × 5.278 = ${F.ACCURACY.inPlaneThresholdMm} mm, so the order is Unverifiable from that moment, and every session on it reports Unverifiable. ` +
+      "One honest gap: at the freeze the buyer page doesn't display that result yet — it appears in the report — so the supplier could still capture. Showing it on the buyer page is the next step. " +
+      "A tolerance above the threshold lets the order proceed; it does not promise a Pass. Then the buyer gets an order code, a capture link and a printable board sheet with the code and a QR code. This example is the implemented arithmetic, not a live run.",
   });
   card(s, X0, 1.95, 6.0, 4.65);
   T(s, "THE BUYER’S STEPS", { x: X0 + 0.35, y: 2.15, w: 5, h: 0.28, fontSize: 11, bold: true, color: C.teal, charSpacing: 1.5 });
   const steps = [
     "Upload the CAD of the part (STL, OBJ or GLB).",
     "Enter tolerances, or let the parser propose them from prose; confirm critical features.",
-    "Pre-check every critical tolerance against the measured capability.",
+    "The service checks every critical tolerance against the measured capability.",
     "Get an order code, a capture link and a printable board sheet with a QR code.",
   ];
   steps.forEach((t, i) => {
@@ -506,8 +507,8 @@ const TEAM = Object.fromEntries(F.TEAM.map((m) => [m.short, m.name]));
   T(s, `Threshold for critical holes and edges = 0.70 × 5.278 mm = ${F.ACCURACY.inPlaneThresholdMm} mm`, { x: 7.3, y: 3.15, w: 5.2, h: 0.7, fontFace: NUM, fontSize: 16, color: "C7E6E4" });
   T(s, "1.0 mm < 3.69 mm: the method cannot check it.", { x: 7.3, y: 3.9, w: 5.2, h: 0.4, fontSize: 15, color: C.white });
   rect(s, 7.3, 4.55, 5.1, 0.7, C.paleAmber);
-  T(s, "UNVERIFIABLE  ·  before any photo is taken", { x: 7.3, y: 4.55, w: 5.1, h: 0.7, fontSize: 16, bold: true, color: C.amber, align: "center", valign: "middle" });
-  T(s, "A tolerance above the threshold lets the order proceed. It does not promise a Pass.", { x: 7.3, y: 5.5, w: 5.1, h: 0.8, fontSize: 13, color: "B6CAD6" });
+  T(s, "UNVERIFIABLE  ·  when the order is created", { x: 7.3, y: 4.55, w: 5.1, h: 0.7, fontSize: 16, bold: true, color: C.amber, align: "center", valign: "middle" });
+  T(s, "At the freeze the result appears in the report; the buyer page does not show it yet. A tolerance above the threshold lets the order proceed; it does not promise a Pass.", { x: 7.3, y: 5.4, w: 5.1, h: 1.0, fontSize: 12, color: "B6CAD6" });
 }
 
 // ── 12 · report ──────────────────────────────────────────────────────────────
@@ -638,7 +639,7 @@ const TEAM = Object.fromEntries(F.TEAM.map((m) => [m.short, m.name]));
       "Mamadou: the reconstruction endpoint, viewer and report, buyer page, order store and board sheet, the served capture agent, AWS hosting and the Android test. " +
       "Yashi: the core reconstruction, provenance and uncertainty, deviation, verdict and intake, the agent and parser, and the calibration of the floors. " +
       "Tabeen: board detection, registration, the physical parts and photo sets, the completion prototype, the capture viewfinder and the demo host. " +
-      "Now the demo: a 1.0 mm critical tolerance declined at intake, then a real order, a guided capture on the phone, and the report. If the live run fails, we say so and play the recording.",
+      "Now the demo: a real order on the buyer page, a guided capture on the phone, and the model and the report. If the live run fails, we say so and play the recording.",
   });
   const people = [
     [TEAM.Mamadou, ["Reconstruction endpoint, calibration, σ report (R-03, R-14, R-19)", "Viewer, heatmap, report page (C-11, C-12, C-14, C-15)", "Buyer page, order store, board sheet (C-16, C-17, R-34)", "Served agent, AWS hosting, Android (A-15, C-21, C-23)"]],
@@ -656,7 +657,7 @@ const TEAM = Object.fromEntries(F.TEAM.map((m) => [m.short, m.name]));
   rect(s, 9.65, 1.95, 3.08, 3.6, C.deep);
   T(s, "LIVE DEMO", { x: 9.9, y: 2.1, w: 2.7, h: 0.28, fontSize: 11, bold: true, color: C.mint, charSpacing: 1.5 });
   T(s, "Buyer → phone → model → report", { x: 9.9, y: 2.45, w: 2.65, h: 0.85, fontFace: HEAD, fontSize: 18, bold: true, color: C.white });
-  T(s, "1  A 1.0 mm critical tolerance, declined at intake\n2  A real order and guided capture\n3  The model and the report",
+  T(s, "1  A real order on the buyer page\n2  Guided capture on the phone\n3  The model and the report",
     { x: 9.9, y: 3.35, w: 2.7, h: 1.3, fontSize: 12, color: "C7E6E4", paraSpaceAfter: 4 });
   T(s, "Fallback: the dated recording or saved real reports, labelled as recorded.", { x: 9.9, y: 4.75, w: 2.7, h: 0.7, fontSize: 11, italic: true, color: "B6CAD6" });
   T(s, "REFERENCES", { x: X0, y: 5.72, w: 3, h: 0.25, fontSize: 10, bold: true, color: C.teal, charSpacing: 1.5 });

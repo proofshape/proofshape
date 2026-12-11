@@ -20,11 +20,18 @@ const TEAM = [
 
 const COURSE = {
   university: "San Francisco Bay University",
+  city: "Fremont, CA",
+  code: "CS595",
   course: "CS595 Capstone",
   term: "Fall 2026",
   advisor: "Prof. Ahmed Banafa",
   presentationDate: "December 11, 2026",
   repo: "github.com/proofshape/proofshape",
+  // The course's report template puts the class's day and time and the submission date on the
+  // cover. Neither is recorded in this repository, so both stay empty until the team supplies
+  // them; the cover then shows the course code alone and "December 2026".
+  classMeeting: "",
+  submissionDate: "",
 };
 
 // Board reference (manual §3, fixtures/charuco_board.pdf).
