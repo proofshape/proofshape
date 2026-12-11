@@ -7,9 +7,12 @@ calibration board and photographs it with a phone, guided by the screen. A serve
 model in real millimetres, aligns the CAD to it, and returns a **Pass / Fail / Rescan /
 Unverifiable** report with a deviation heat map.
 
-It is a coarse check: heights to under 1 mm, walls to a few millimetres, on hand-sized parts. It
-catches gross defects before a part ships. It complements a coordinate measuring machine (CMM)
-and does not replace one.
+It is a coarse check, and its accuracy has been measured only on a few hand-sized printed parts
+on the board. Against calipers, heights read within 0.86 mm (the 95th percentile of five
+comparisons, D-073), but in-plane edges only within 5.3 mm (eleven comparisons, D-078). It is
+meant to screen for gross shape errors before a part ships, and it doesn't guarantee to catch
+them: a planted 4 mm hole shift read the same as its control (#407). It complements a coordinate
+measuring machine (CMM) and does not replace one.
 
 **CS595 capstone · Fall 2026 · San Francisco Bay University** · Third place at the SFBU Capstone
 Expo, 5 December 2026.
@@ -50,7 +53,8 @@ from equipment every supplier already has: a phone and a printer.
 5. **The report** gives the verdict, what to do next, the reason codes, the heat map, the
    observed fraction and a plain-language summary. It fits a phone screen and prints to PDF.
 
-On the M2 Max demo host, 30 photos go from upload to a measured model in 47–50 s (R-36).
+In R-36's home runs on the M2 Max demo host, 30 photos went from upload to a measured model in
+47–50 s.
 
 ```mermaid
 flowchart LR
@@ -73,7 +77,8 @@ These are the project's hard rules. Each one is a recorded decision in
   nothing more (D-004).
 - **It refuses tolerances it can't measure.** When an order is created, any critical tolerance
   below the measured method floor (about 3.69 mm) makes the order Unverifiable before a single
-  photo is taken, and the buyer is sent to a CMM (I-10, D-079).
+  photo is taken. Every session on it reports Unverifiable and tells the buyer to use a CMM
+  (I-10, D-079). The buyer page doesn't show this yet: it first appears in the report.
 - **Fail and Rescan are different answers.** A Fail is about the part: an observed deviation
   beyond the tolerance plus its own uncertainty. A Rescan is about the measurement: it isn't
   trustworthy yet, and the reason codes say why. A false Rescan costs one more capture. A false
@@ -106,6 +111,8 @@ on symmetric parts, which is the intended answer (D-061).
 
 - **Small in-plane defects.** A planted 4 mm hole shift reads like its control, so the
   planted-defect check isn't met (X-03, #407).
+- **Intake on the buyer page.** The page still warns that tolerances aren't checked, and it
+  doesn't show an Unverifiable order, so a supplier can capture one anyway (P-43).
 - **A clean surface.** A thin skin of board a few millimetres above it can still be labelled
   Observed (#292). Measurement skips it outside the CAD's outline (D-086).
 - **A reliable scale cross-check.** It is implemented, but it isn't a reliable diagnostic yet
@@ -133,7 +140,8 @@ The 32 GB M2 Max demo host takes a full 30-photo session. An 18 GB Mac manages a
 ```
 
 It creates `.venv`, installs the `recon` and `inspection` packages in editable mode, and installs
-the pinned dependencies in `requirements.txt`.
+the pinned dependencies in `requirements.txt`. That is enough for the tests and the mock service
+below, but not for real reconstruction.
 
 **Run the tests and checks** (the same ones CI runs on every pull request):
 
@@ -147,12 +155,20 @@ cd capture && npm ci && npm test && npm run typecheck && npm run lint
 printed `https://<LAN-IP>:5173` on a phone on the same Wi-Fi and accept the self-signed
 certificate. It answers from a mock service with a canned model. Use the order code `PO-48213-A`.
 
-**Run the whole system on a Mac** (the demo host, D-049, D-072). Terminal 1, at the repository
-root:
+**Run the whole system on a Mac** (the demo host, D-049, D-072). Real reconstruction also needs
+torch, torchvision and VGGT (`requirements-gpu.txt`), and the VGGT weights, a one-time 4.7 GB
+download. The bootstrap script installs none of them. Do the
+[one-time setup in the R-36 runbook](recon/README.md#one-time-setup-from-a-clean-checkout)
+first: it gives the tested versions, a check that Metal is visible, the weights download, and a
+buyer key kept in `~/.proofshape_buyer_key`, readable only by you.
+
+Terminal 1, at the repository root. The second line asks for the Gemini key without showing it.
+Press Enter to leave it empty: the service still runs, but no part can Pass without the key.
 
 ```bash
-PROOFSHAPE_RECON_DEVICE=mps PROOFSHAPE_BUYER_KEY=<key> GEMINI_API_KEY=<key> \
-  uvicorn recon.service:app --host 127.0.0.1 --port 8000 --workers 1
+export PROOFSHAPE_BUYER_KEY="$(cat ~/.proofshape_buyer_key)"
+printf 'Gemini API key: '; read -rs GEMINI_API_KEY; echo; export GEMINI_API_KEY
+PROOFSHAPE_RECON_DEVICE=mps PYTHONPATH=.:inspect .venv/bin/uvicorn recon.service:app --host 127.0.0.1 --port 8000 --workers 1
 ```
 
 Terminal 2, in `capture/`:
@@ -161,11 +177,13 @@ Terminal 2, in `capture/`:
 PROOFSHAPE_RECON_PROXY=http://127.0.0.1:8000 npm run dev:device
 ```
 
-`PROOFSHAPE_BUYER_KEY` is a secret you choose; the buyer page asks for it before it creates an
-order. Then create an order on `https://<LAN-IP>:5173/buyer.html` with the CAD of the part you're
-scanning, print the sheet at 100% scale, and open the capture link on the phone. The service
-refuses any order code that isn't in its store. Without a Gemini key, no part can Pass. More
-detail is in [capture/README.md](capture/README.md) and [recon/README.md](recon/README.md).
+It prints the Mac's address on your network. Open `buyer.html` at that address on the Mac and
+paste the buyer key: `pbcopy < ~/.proofshape_buyer_key` copies it without showing it. Create an
+order with the CAD of the part you're scanning, print the sheet at 100% scale, and open the
+capture link on the phone. The service refuses any order code that isn't in its store. The
+[R-36 runbook](recon/README.md#r-36--demo-day-on-the-m2-max-runbook) covers the rest: a warm-up
+run, a `curl` fallback for creating the order, what to do when something fails, and shutting
+down. [capture/README.md](capture/README.md) has more on the capture app.
 
 **The hosted page** at https://proofshape.github.io/proofshape/ only captures during a
 reconstruction window the team approves and runs on AWS. Outside one, it says the service isn't
