@@ -1,0 +1,21 @@
+{
+ "Executive summary": 4,
+ "1 Introduction": 5,
+ "2 System overview": 6,
+ "3 Physical reference and ground truth": 7,
+ "4 Buyer order and intake check": 8,
+ "5 Supplier capture and guidance": 9,
+ "6 Metric reconstruction": 11,
+ "7 Segmentation, fusion and the mesh": 12,
+ "8 Provenance, uncertainty and the 3D viewer": 13,
+ "9 CAD registration and deviation": 14,
+ "10 Verdict logic": 15,
+ "11 Generative AI components": 16,
+ "12 The condition report": 17,
+ "13 Evaluation": 18,
+ "14 Limitations, cuts and known issues": 23,
+ "15 Team process and individual contributions": 24,
+ "16 Conclusion and future work": 25,
+ "References": 26,
+ "A Appendix: evidence index": 27
+}
