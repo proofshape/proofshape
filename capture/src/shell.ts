@@ -19,6 +19,7 @@ import {
   getReconstruction,
   uploadFrame,
 } from "./api.js";
+import { applyCaptionLayout } from "./agent-caption-layout.js";
 import { mountAgentConversation } from "./agent-conversation.js";
 import { requireElement, requireTyped } from "./dom.js";
 import {
@@ -160,22 +161,35 @@ const DEFAULT_AGENT_RECOVERY_POLL_INTERVAL_MS = 2000;
 const DEFAULT_AGENT_RECOVERY_POLL_MAX_ATTEMPTS = 75;
 
 export const APP_SHELL_HTML = `
-  <section>
-    <h2>Start capture session (C-04)</h2>
-    <label>Order code <input id="shell-order-code" type="text" /></label>
-    <button id="shell-start-button" type="button">Start</button>
-    <div id="shell-resume" hidden>
-      <p id="shell-resume-text"></p>
-      <button id="shell-continue-button" type="button" hidden>Continue session</button>
-      <button id="shell-show-result-button" type="button" hidden>Show result</button>
-      <button id="shell-discard-button" type="button">Start new</button>
+  <header class="app-header">
+    <h1 class="app-logo">ProofShape</h1>
+  </header>
+  <section class="start-section">
+    <p class="welcome-hint">Enter your order code to begin inspection capture.</p>
+    <div class="order-form">
+      <label class="order-label" for="shell-order-code">Order code</label>
+      <div class="order-row">
+        <input id="shell-order-code" class="order-input" type="text" placeholder="e.g. PO-H6GK1V42" />
+        <button id="shell-start-button" class="order-start" type="button">Start</button>
+      </div>
     </div>
-    <p id="shell-session-status"></p>
-    <p id="shell-camera-status"></p>
-    <p id="shell-gyro-status"></p>
+    <div id="shell-resume" class="resume-panel" hidden>
+      <p id="shell-resume-text"></p>
+      <div class="resume-actions">
+        <button id="shell-continue-button" class="primary-action" type="button" hidden>Continue session</button>
+        <button id="shell-show-result-button" class="primary-action" type="button" hidden>Show result</button>
+        <button id="shell-discard-button" class="secondary-action" type="button">Start new</button>
+      </div>
+    </div>
+    <p id="shell-session-status" class="status-line"></p>
+    <p id="shell-camera-status" class="status-line"></p>
+    <p id="shell-gyro-status" class="status-line"></p>
+  </section>
+  <section class="capture-section">
     <div id="shell-viewfinder" class="viewfinder" data-guidance="idle">
       <video id="shell-camera-preview" muted playsinline autoplay></video>
       <div id="shell-gyro-overlay"></div>
+      <p id="shell-agent-caption" class="agent-caption" hidden></p>
       <button
         id="shell-capture-button"
         class="shutter"
@@ -188,27 +202,25 @@ export const APP_SHELL_HTML = `
       <input id="shell-auto-capture" type="checkbox" />
       Take the photo automatically when on target
     </label>
-    <p id="shell-capture-status"></p>
-    <p id="shell-blur-debug-status" hidden></p>
-    <p id="shell-vlm-hint"></p>
+    <p id="shell-capture-status" class="status-line"></p>
+    <p id="shell-blur-debug-status" class="status-line" hidden></p>
+    <p id="shell-vlm-hint" class="status-line vlm-hint"></p>
   </section>
   <section>
     <div id="shell-agent-conversation"></div>
   </section>
-  <section>
-    <h2>Finish and reconstruct (C-10)</h2>
+  <section class="finish-section">
     <button id="shell-finish-button" class="primary-action" type="button" disabled>
       Finish session
     </button>
-    <button id="shell-retry-reconstruction-button" type="button" hidden>
+    <button id="shell-retry-reconstruction-button" class="secondary-action" type="button" hidden>
       Retry reconstruction
     </button>
-    <p id="shell-finish-status"></p>
-    <p id="shell-reconstruction-status"></p>
-    <a id="shell-report-link" hidden>Open condition report</a>
+    <p id="shell-finish-status" class="status-line"></p>
+    <p id="shell-reconstruction-status" class="status-line"></p>
+    <a id="shell-report-link" class="report-link" hidden>Open condition report</a>
   </section>
-  <section>
-    <h2>3D model (C-11)</h2>
+  <section class="model-section">
     <div id="shell-model-viewer"></div>
   </section>
 `;
@@ -263,7 +275,20 @@ export function mountAppShell(root: HTMLElement, options: AppShellOptions): AppS
   const reportLink = requireTyped(root, "#shell-report-link", HTMLAnchorElement, "<a>");
   const modelViewer = requireElement(root, "#shell-model-viewer");
 
-  const agentConversation = mountAgentConversation(agentConversationContainer);
+  // C-28: the caption is fitted to the viewfinder whenever it shows a message, and again when
+  // the viewfinder changes size (a rotation), so it never covers the arrow or the shutter.
+  const agentCaption = requireElement(root, "#shell-agent-caption");
+  const layoutAgentCaption = (): void => {
+    applyCaptionLayout(viewfinder, agentCaption);
+  };
+  const agentConversation = mountAgentConversation(
+    agentConversationContainer,
+    agentCaption,
+    layoutAgentCaption,
+  );
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(layoutAgentCaption).observe(viewfinder);
+  }
 
   const blurDebugStorage =
     options.blurDebug === true
@@ -816,8 +841,12 @@ export function mountAppShell(root: HTMLElement, options: AppShellOptions): AppS
           return;
         }
         if (!result.ok) {
-          // A real 404 means this session is gone, not "the current background turn is late."
+          // Only temporary contention belongs in the bounded final-turn retry policy.
+          // Revoked/expired access, a missing session and exhausted budgets stay terminal.
           agentConversation.transportUnavailable();
+          if (waitForCurrentTurn && result.status === 429 && result.error.code === "expo_busy") {
+            continue;
+          }
           return;
         }
         agentConversation.show(result.body);
@@ -1194,6 +1223,15 @@ async function pollReconstruction(
     }
 
     if (!result.ok) {
+      // Temporary ingress contention consumes one ordinary polling attempt,
+      // just like pending. Permanent authorization/budget refusals stay errors.
+      if (result.status === 429 && result.error.code === "expo_busy") {
+        setStatus(target, "Reconstruction service busy — retrying…", "info");
+        if (attempt < maxAttempts) {
+          await delay(intervalMs);
+        }
+        continue;
+      }
       setStatus(target, `Could not fetch reconstruction — ${result.error.message}`, "error");
       return "error";
     }

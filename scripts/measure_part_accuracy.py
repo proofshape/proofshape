@@ -761,7 +761,10 @@ def run_part(capture_dir: Path, cad_path: Path, out_dir: Path) -> dict[str, Any]
 
     started = time.perf_counter()
     candidates = registration.global_register(model, cad_mesh)
-    ambiguity = registration.check_ambiguity(candidates, model, cad_mesh)
+    # I-18: same call as the service, so a pose off the board is flagged here too.
+    ambiguity = registration.check_ambiguity(
+        candidates, model, cad_mesh, board_surface=board_surface
+    )
     registration_s = time.perf_counter() - started
     best = ambiguity.best
     deviation_mm, deviation_measured = compute_deviation(
@@ -806,6 +809,9 @@ def run_part(capture_dir: Path, cad_path: Path, out_dir: Path) -> dict[str, Any]
             "best_fitness": float(best.fitness),
             "best_inlier_rmse_mm": float(best.inlier_rmse),
             "pose_yaw_deg": pose_yaw_deg(best.transformation),
+            "reason_codes": list(ambiguity.reason_codes),
+            "base_height_mm": ambiguity.board_contact.base_height_mm,
+            "base_tilt_deg": ambiguity.board_contact.tilt_deg,
         },
     }
     (out_dir / MEASURE_JSON).write_text(

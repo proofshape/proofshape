@@ -27,7 +27,11 @@ from typing import Any
 import numpy as np
 import open3d as o3d
 
-from inspection.pose_judgement import check_handedness
+from inspection.pose_judgement import (
+    BoardContactResult,
+    check_board_contact,
+    check_handedness,
+)
 from recon.provenance import (
     LABEL_INFERRED,
     LABEL_OBSERVED,
@@ -78,6 +82,9 @@ DEFAULT_AMBIGUITY_THRESHOLD = 0.025
 # The contract's reason code for an ambiguous orientation
 # (contracts/examples/getVerdict.response-200-rescan-unobserved.json). I-07 puts it in the verdict.
 REASON_ORIENTATION_AMBIGUOUS = "registration_orientation_ambiguous"
+# I-18: the best pose leaves the fitted board plane. Reason codes are free strings in the
+# contract, so this needs no contract change.
+REASON_OFF_BOARD = "registration_off_board"
 
 CAD_TO_BOARD_FLIP = np.diag([1.0, -1.0, -1.0, 1.0])
 
@@ -102,6 +109,11 @@ class AmbiguityCheck:
     are the runner-up's inlier RMSE and coverage-aware residual over the best's (None without a
     runner-up). `failed` lists each candidate that couldn't be refined, as (source, reason), so
     nothing drops out silently.
+
+    I-18: `board_contact` is where `best` puts the CAD's base against the board plane (None when
+    no board surface was given). A pose off the board sets `orientation_ambiguous`, the flag the
+    verdict already sends to Rescan, and `pose_ambiguous` keeps what D-061's ratio and I-16's
+    handedness check said on their own, so the reason codes can tell the two apart.
     """
 
     orientation_ambiguous: bool
@@ -112,11 +124,31 @@ class AmbiguityCheck:
     threshold: float
     refined: tuple[CandidatePose, ...]
     failed: tuple[tuple[str, str], ...]
+    board_contact: BoardContactResult | None = None
+    pose_ambiguous: bool | None = None
+
+    @property
+    def off_board(self) -> bool:
+        return self.board_contact is not None and self.board_contact.off_board
 
     @property
     def reason_codes(self) -> tuple[str, ...]:
-        """The contract's reason codes this result contributes to the verdict (I-07)."""
-        return (REASON_ORIENTATION_AMBIGUOUS,) if self.orientation_ambiguous else ()
+        """The contract's reason codes this result contributes to the verdict (I-07).
+
+        I-18: a pose that is only off the board says so, and doesn't also claim that more than
+        one orientation is plausible.
+        """
+        pose_ambiguous = (
+            self.orientation_ambiguous
+            if self.pose_ambiguous is None
+            else self.pose_ambiguous
+        )
+        codes: list[str] = []
+        if pose_ambiguous:
+            codes.append(REASON_ORIENTATION_AMBIGUOUS)
+        if self.off_board:
+            codes.append(REASON_OFF_BOARD)
+        return tuple(codes)
 
 
 def _mesh_arrays(
@@ -1074,8 +1106,14 @@ def check_ambiguity(
     *,
     ambiguity_threshold: float = DEFAULT_AMBIGUITY_THRESHOLD,
     seed: int = 0,
+    board_surface: Any | None = None,
 ) -> AmbiguityCheck:
     """I-05: refine every I-03 candidate and decide whether the orientation is ambiguous.
+
+    I-18: with `board_surface` (the fitted board plane), the best pose is also checked against
+    it. `refine` fits six parameters, so it can lift or sink the CAD and hide a part of the
+    wrong height; a best pose off the plane is flagged, and the verdict then returns Rescan.
+    Without `board_surface` nothing is checked and the result is what it was before I-18.
 
     On a near-symmetric part the feature that breaks the symmetry is often the defect, so a fit
     must not silently pick the alignment that explains it away (D-008). Every candidate is
@@ -1201,7 +1239,19 @@ def check_ambiguity(
     if handedness.mismatched:
         ambiguous = True
 
+    # I-18: a best pose that leaves the board plane is flagged, not served clean.
+    board_contact = (
+        check_board_contact(cad_vertices, best.transformation, board_surface)
+        if board_surface is not None
+        else None
+    )
+    pose_ambiguous = bool(ambiguous)
+    if board_contact is not None and board_contact.off_board:
+        ambiguous = True
+
     return AmbiguityCheck(
+        board_contact=board_contact,
+        pose_ambiguous=pose_ambiguous,
         orientation_ambiguous=bool(ambiguous),
         best=best,
         runner_up=runner_up,
