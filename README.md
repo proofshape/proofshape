@@ -20,13 +20,12 @@ https://github.com/proofshape/proofshape
 | If you want to | Read |
 |---|---|
 | **Work on this project at all, human or AI** | **[AGENTS_START_HERE.md](AGENTS_START_HERE.md)** — read this first, every session |
-| Understand what we are building | [the proposal](submissions/2026-09-05-proposal.md) |
+| Understand what we are building | the proposal, in [the final-submission release](https://github.com/proofshape/proofshape/releases/tag/final-submission) |
 | Actually use the system, or print the reference sheet | [docs/manual.md](docs/manual.md) |
 | Work on the project with an AI assistant | [AGENTS.md](AGENTS.md) |
 | Pick up a task | [the story index](stories/README.md) |
 | Know why something is the way it is | [docs/decisions.md](docs/decisions.md) |
 | Know what a term means | [docs/glossary.md](docs/glossary.md) |
-| See the schedule | [docs/sprint-plan.md](docs/sprint-plan.md) |
 | See what has happened so far | [docs/progress-log.md](docs/progress-log.md) |
 
 ## Layout
@@ -39,13 +38,9 @@ CLAUDE.md             Claude-specific notes; points to AGENTS.md for everything 
 docs/                 internal working documents
   decisions.md          settled decisions, D-001 onwards; do not relitigate
   glossary.md           project vocabulary
-  sprint-plan.md        schedule, capacity, lanes, reviews, repository process
   progress-log.md       running journal, newest at the bottom
-  story-template.md     template for a new story
-  archive/              superseded drafts, kept for their reasoning
 
 stories/              one file per story; README.md is the index
-submissions/          what was handed to the course, dated
 
 recon/                reconstruction engine (backend)
 capture/              progressive web app (front end)
@@ -71,7 +66,7 @@ still in flight — this table is just how to run what exists today:
 | `recon/` | `uvicorn recon.service:app --host 0.0.0.0 --port 8000` runs the real reconstruction HTTP service (R-14): upload frames, get a metric mesh back. A Dockerfile and an on-demand, token-gated Lightning deployment also exist (R-15, container/deploy — still in progress) — see `recon/README.md` for the runbook. |
 | `capture/` | `cd capture && npm install`, then `npm run dev` for the app shell (C-04: starts a session, requests camera and gyro permission together) or `npm test` for its suite. |
 | `inspect/` | No runnable code yet, and not registered as a Python package — see `inspect/README.md`. Lands with the I-0x stories. |
-| `contracts/` | `openapi.yaml`, frozen at v1 (F-03). Changing it needs `CONTRIBUTING.md`'s approval rule. |
+| `contracts/` | `openapi.yaml`, frozen at v1 (F-03). See `CONTRIBUTING.md`. |
 | `fixtures/` | `bash fixtures/download_golden_capture.sh` downloads the five golden capture sets from the team's shared Drive (F-06) — never committed to git. |
 | `scripts/` | `bootstrap_dev_env.sh` (F-07) for the dev environment; `check_story_states.py` (run before every story closes out); GPU/deploy helpers (`check_gpu.py`, `deploy_recon.py`, `smoke_r14.py`) for the shared Lightning workspace. |
 
@@ -80,7 +75,7 @@ on Apple Silicon and on the shared GPU environment (F-05) — same command, same
 
 ## Working agreements, in brief
 
-- Every change reaches `main` through a pull request approved by one other member.
+- Every change reaches `main` through a pull request, merged by its author once CI is green (D-087).
 - One person per story, claimed visibly before work starts: the claimer's GitHub handle goes
   on the story file and on its row in the [backlog index](stories/README.md), even when an AI
   assistant makes the claim for them.
@@ -89,7 +84,7 @@ on Apple Silicon and on the shared GPU environment (F-05) — same command, same
 - Tests alongside the code, not batched before or after it.
 - Never commit fixtures, model weights, or secrets. This repository is public.
 
-Full detail in [AGENTS.md](AGENTS.md) and [docs/sprint-plan.md](docs/sprint-plan.md).
+Full detail in [AGENTS.md](AGENTS.md).
 
 ## Licence
 

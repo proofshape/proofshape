@@ -136,13 +136,11 @@ Every story. The only exceptions are two for the P (Planning) lane, set by D-052
 Everything else applies to P stories exactly as written:
 
 - Merged to `main` through a pull request.
-- Reviewed and approved by one other team member.
-- Runs on a second member's machine from a clean checkout.
+- Runs from a clean checkout.
 - **Unit tests for this story's logic, written while the logic was written and passing in the
   same pull request** — or, only where automation was genuinely impossible, a written manual
   check with the reason stated. Not "one or the other, whichever's easier": the manual check is
   the fallback for what can't be automated, not an alternative to trying.
-- Demonstrated at the sprint boundary.
 - **Completion recorded on the story file**: who, the date, the pull request, and actual hours
   against the estimate. **The actual-hours figure must be a real, measured number — never the
   estimate copied over, and never left implied by silence.** If the true number genuinely is not
@@ -154,29 +152,21 @@ Everything else applies to P stories exactly as written:
   pull request that finishes the story, so merging it and landing `Done` on `main` happen
   together, not as two separate events. Push a commit to the PR that sets `State: Done` on the
   story file, updates the matching row in `stories/README.md` to `Done`, and runs
-  `python3 scripts/check_story_states.py --fix`, committing whatever it changes.
-  **Push it *before* the approval you intend to merge on, not after** — `main`'s branch
-  protection dismisses stale approvals on every new commit (D-013), so a commit pushed after
-  approval un-approves the PR and forces a second review round for a housekeeping change. Fold
-  it into the PR's normal content: it's the last commit before you ask for review, not an
-  addendum after review finishes. Once that commit is in and approved, merge — nothing should
-  follow it. A pull request that is about to merge but still shows `In review` is not ready; a
+  `python3 scripts/check_story_states.py --fix`, committing whatever it changes. It is the
+  pull request's last commit: merge once it is in, with nothing after it. A pull request that is
+  about to merge but still shows `In review` is not ready; a
   story left `In review` after merging is exactly what makes the index untrustworthy, which is
   what then leads someone to work a story that is actually already blocked or already done.
   **This has been missed on three consecutive merges** (R-02 #29, R-01 #31, R-03 #33), each
   needing a separate close-out pull request afterward — see D-038.
-  - The `check_story_states.py --fix` half of this is mechanical, not the approver's job
-    specifically: it reads the dependency graph and flips any story from `Blocked` to `Ready`
+  - The `check_story_states.py --fix` half of this is mechanical: it reads the dependency graph and flips any story from `Blocked` to `Ready`
     once every one of its dependencies is verifiably `Done`, and it flags (but never silently
     resolves) any story whose file and index disagree on state or owner. It never marks anything
     `Done` or `Claimed`, and never writes an owner — only a human does that, by actually taking
     or finishing the work.
   - **If you are an AI assistant preparing a story's pull request:** push this state-change
-    commit yourself, as the PR's last commit before review, rather than leaving it for whoever
-    clicks merge — that is precisely how it has kept slipping. If the PR is already under review
-    when the story is actually finished, push it anyway and say plainly that it will dismiss the
-    existing approval and a fresh one is needed on this final commit — don't merge on a stale
-    approval that predates it.
+    commit yourself, as the PR's last commit, rather than leaving it for whoever clicks merge —
+    that is precisely how it has kept slipping.
 
 Acceptance criteria are per story. The definition of done is not — it is the same every time,
 apart from the two P-lane exceptions above (D-052).
@@ -197,16 +187,13 @@ CLAUDE.md              — Claude-specific notes; points here for everything els
 docs/
   decisions.md           — settled decisions, D-001 onwards; do not relitigate
   glossary.md            — project vocabulary
-  sprint-plan.md         — schedule, capacity, lanes, reviews, repository process
   progress-log.md        — running chronological journal, newest at the bottom
   manual.md              — operating manual for the buyer and supplier; a story that changes
                            what a user can do updates its section in the same pull request
-  story-template.md      — template for a new story file
-  archive/               — superseded drafts, kept for their reasoning
+  assets/                — images the README uses
 
 stories/               — one subfolder per lane letter (F/, R/, C/, ...), one file per story
                           inside it; README.md is the index
-submissions/           — what was handed to the course, dated
 
 recon/                 — reconstruction engine (backend)
 capture/               — progressive web app (front end)
@@ -247,8 +234,7 @@ picks up any story in any of them.
   around it — say so explicitly in the entry (see D-027 for the pattern) so whoever merges the
   colliding branches later knows to reconcile them together, not one at a time.
 - **Append to the progress log** after any story is completed, any pull request is reviewed, or
-  any measurement run is done. Newest entry at the bottom, never delete an old one. This is what
-  makes the biweekly review slides almost write themselves.
+  any measurement run is done. Newest entry at the bottom, never delete an old one.
 - **Superseded instructions are marked, not deleted.** Note what replaced them and why; the
   original reasoning usually still matters.
 

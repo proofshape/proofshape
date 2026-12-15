@@ -12,7 +12,8 @@ actually looking at the near side, straight through the object.
 Labels travel as vertex colors inside the exported GLB (`contracts/openapi.yaml`: "labels and
 vertex colors," not separate JSON fields) -- white for Observed (no color asserted yet; the
 *deviation heatmap* that colors Observed vertices by CAD deviation is I-06, much later), grey for
-Unobserved, per `submissions/2026-09-05-proposal.md`'s own "drawn gray" convention.
+Unobserved, per the original proposal's own "drawn gray" convention (the proposal is in the
+`final-submission` release).
 
 R-09 depends only on R-07, not R-08 -- both are R-07's siblings, not each other's prerequisite --
 so `provenance_run` accepts either R-07's raw `mesh.ply` or R-08's cleaned `mesh_clean.glb`.

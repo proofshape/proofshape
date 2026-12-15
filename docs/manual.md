@@ -632,7 +632,7 @@ rather than reshooting blindly.
 | How to run the app or the service | [`capture/README.md`](../capture/README.md), [`recon/README.md`](../recon/README.md) |
 | What a term means | [`docs/glossary.md`](glossary.md) |
 | Why something works this way | [`docs/decisions.md`](decisions.md) |
-| The full technical proposal | [`submissions/`](../submissions/) |
+| The proposal, the final report and the final deck | [the `final-submission` release](https://github.com/proofshape/proofshape/releases/tag/final-submission) |
 | The exact API shapes | [`contracts/openapi.yaml`](../contracts/openapi.yaml) |
 | What is built so far | [`stories/README.md`](../stories/README.md), [`docs/progress-log.md`](progress-log.md) |
 

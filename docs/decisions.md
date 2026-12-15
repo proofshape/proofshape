@@ -2733,6 +2733,29 @@ pooled 95% floors (4.6 mm in-plane at 2 mm margin, 0.1 mm out-of-plane) are belo
 constants, and the three per-part shortfalls are registration-error-driven, not scatter. The
 approvals of #465 record both members' agreement.
 
+**D-087 · After the defense: no branch protection on `main`, and the course-only files leave the repository.** (2026-12-14)
+The team agreed on 2026-12-14, as @TabeenRaoof reported, to remove `main`'s branch protection:
+no required approval, status check, up-to-date branch or resolved conversation, and the rule no
+longer binds admins. The author merges their own pull request. This amends D-013's protection
+and ends D-031's both-approvals rule for the contract; D-038's state change still ships inside
+the pull request that finishes a story. Changes still land through pull requests, because CI
+runs only on them. D-014's "gated by construction" no longer holds: a push to `main` that
+touches `capture/` publishes the hosted app, whose gates stay off. Merged branches are now
+deleted automatically.
+The same day the team agreed to remove what the product doesn't need to build, run, test or
+explain it: `submissions/` (the proposal, the slide decks, the midterm reports and the expo
+poster), the scripts and tests that only built them, the sprint plan and its HTML copy, the story
+template, the superseded proposal draft and the two Dec 5 expo approvals. The README's hero
+image moves to `docs/assets/`. The final report, the final deck, the demo runbook, the expo
+poster and the proposal are attached to the GitHub release `final-submission` instead; #492,
+which would have committed the final deliverables, closes unmerged. The stories, the decisions
+and the progress log stay, because the README and the manual cite them as the source of every
+figure. `docs/c21-expo-runbook.md` stays until the AWS deployment is deleted.
+*Why:* the course work is finished. The rules coordinated three people through graded sprints;
+what remains is a handful of close-outs. The removed files were course deliverables, not part of
+the product, and they made up most of the repository's size. Removing them from `main` doesn't
+remove them from the git history.
+
 
 ---
 
