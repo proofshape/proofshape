@@ -699,9 +699,9 @@ Full detail in each story file.
 | [R-41](R/R-41.md) | Scale agreement compares the CAD ratio the right way round (#181, D-039) | 2 h | nothing | Done | @TabeenRaoof |
 | [R-42](R/R-42.md) | The service runs the scale-agreement check and returns its result | 3 h | R-41 | Done | @mbj1994 |
 | [R-43](R/R-43.md) | Measure edge loss and test a finer fusion grid | 4 h | R-32, R-33, R-37, R-38 | Done | @dalwalyk |
-| [X-03](X/X-03.md) | Integration point I3 | 3 h | I-06, I-07, G-04, G-09, I-05, R-41, R-42, I-13, I-14, G-12 | Blocked | _unclaimed_ |
-| [X-04](X/X-04.md) | Integration point I4 | 3 h | C-18, X-03 | Blocked | _unclaimed_ |
-| [X-05](X/X-05.md) | Recorded backup demo | 2 h | X-04 | Blocked | _unclaimed_ |
+| [X-03](X/X-03.md) | Integration point I3 | 3 h | I-06, I-07, G-04, G-09, I-05, R-41, R-42, I-13, I-14, G-12 | Cut | _unclaimed_ |
+| [X-04](X/X-04.md) | Integration point I4 | 3 h | C-18, X-03 | Cut | _unclaimed_ |
+| [X-05](X/X-05.md) | Recorded backup demo | 2 h | X-04 | Cut | _unclaimed_ |
 
 ---
 
@@ -765,7 +765,7 @@ Full detail in each story file.
 | [P-37](P/P-37.md) | Write up the final report, the final presentation, and the Dec 2 work | — | nothing | Done | @TabeenRaoof |
 | [P-41](P/P-41.md) | Accuracy review: what ten calipered parts read on `main`, why walls are noisy, and the work it calls for | — | nothing | Done | @TabeenRaoof |
 | [P-42](P/P-42.md) | Write up the accuracy-testing stories from the 2026-11-24 run of `main` | 1.5 h | nothing | Done | @TabeenRaoof |
-| [P-43](P/P-43.md) | Bring the operating manual and the top-level README in step with `main`, as their final versions | 5 h | nothing | Claimed | @TabeenRaoof |
+| [P-43](P/P-43.md) | Bring the operating manual and the top-level README in step with `main`, as their final versions | 5 h | nothing | Done | @TabeenRaoof |
 
 ---
 
