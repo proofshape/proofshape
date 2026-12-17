@@ -18,7 +18,7 @@ measuring machine (CMM) and does not replace one.
 Expo, 5 December 2026.
 
 <p align="center">
-  <img src="submissions/assets/expo/hero-scene.png" width="640"
+  <img src="docs/assets/hero-scene.png" width="640"
        alt="A reconstructed part on the ChArUco board, with the 29 phone camera positions that photographed it drawn above it">
 </p>
 <p align="center"><sub>One real session: the 29 camera positions the phone shot from, and the
@@ -204,10 +204,9 @@ contracts/      openapi.yaml, the interface between capture and recon (v1.10.0)
 tests/          the Python test suite
 fixtures/       the ChArUco board PDF, reference CAD files, caliper readings, and the capture
                 sets' manifests, checksums and download script (never the photos)
-scripts/        helpers: dev setup, story-state checker, measurement scripts, deck and poster builders
-docs/           manual, decisions, glossary, accuracy review, sprint plan, progress log, runbooks
+scripts/        helpers: dev setup, story-state checker, measurement scripts
+docs/           manual, decisions, glossary, accuracy review, progress log, runbooks
 stories/        the backlog: one file per story, indexed in stories/README.md
-submissions/    what was handed in to the course: proposal, decks, reports, the expo poster
 ```
 
 Each code directory has its own README with the details for each story built there.
@@ -220,8 +219,7 @@ Each code directory has its own README with the details for each story built the
 | Know why something is the way it is | [docs/decisions.md](docs/decisions.md) |
 | Know what a term means | [docs/glossary.md](docs/glossary.md) |
 | See how accurate it is, and how that was measured | [docs/accuracy-review-2026-11-20.md](docs/accuracy-review-2026-11-20.md) |
-| See the original proposal | [submissions/2026-09-05-proposal.md](submissions/2026-09-05-proposal.md) |
-| See the expo poster | [submissions/expo-poster.pdf](submissions/expo-poster.pdf) |
+| See the original proposal, the expo poster, the final report or the final deck | [the `final-submission` release](https://github.com/proofshape/proofshape/releases/tag/final-submission) |
 | See what was built and when | [docs/progress-log.md](docs/progress-log.md), [stories/README.md](stories/README.md) |
 | Contribute, human or AI | [AGENTS_START_HERE.md](AGENTS_START_HERE.md), read first every session |
 
@@ -232,7 +230,8 @@ reconstruction, capture, inspection, ground truth, generative AI, cross-cutting 
 [story index](stories/README.md) is the live record of what is Done.
 
 - Every change reached `main` through a pull request approved by another team member, with CI
-  passing.
+  passing. After the final presentation the team dropped the approval rule: since 14 Dec 2026,
+  the author merges their own pull request (D-087).
 - One person per story, claimed on `main` before work started (D-037). A story is marked Done,
   with its measured hours, in its own pull request before it merges (D-038).
 - Tests were written alongside the code. Fixtures, model weights and secrets are never committed.

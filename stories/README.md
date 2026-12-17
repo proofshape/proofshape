@@ -1,7 +1,7 @@
 # ProofShape Story Backlog
 
 **CS595 Capstone · Fall 2026**
-Companion to `../docs/sprint-plan.md`. The plan says when and how much; this says what, in pieces one person can finish and another can review.
+Companion to the sprint plan, which D-087 removed (it stays in the git history). The plan said when and how much; this says what, in pieces one person can finish and another can review.
 
 ---
 
@@ -196,7 +196,7 @@ so this is behind schedule, not early.
 
 The second slice of Phase 3 written up early, because σ_floor is the next step on the critical
 path: "provenance and σ → σ_floor measured → verdict logic → accuracy runs → freeze"
-(`docs/sprint-plan.md` §3). Provenance and σ are done (R-09, R-10). Every tolerance the verdict
+(the sprint plan's §3). Provenance and σ are done (R-09, R-10). Every tolerance the verdict
 uses waits on this lane, and so does R-16. Printing is on the SFBU lab printer (G-01).
 
 **The measured print is truth, not the CAD.** FDM drifts by a few tenths of a millimetre

@@ -42,7 +42,7 @@ npm run format:check # prettier --check
 `npm run dev` and the test suite both talk to a small stub (`stub/contract-stub.ts`) covering
 only the three routes C-01 needs, with every response body loaded from the frozen
 `contracts/examples/*.json` at startup so it cannot silently drift from the contract (D-040).
-This is **not** the fuller "mock service" `docs/sprint-plan.md` describes for S1, which will
+This is **not** the fuller "mock service" the sprint plan (removed, D-087) described for S1, which would
 answer every operation (including reconstruction and verdict) with a canned GLB and verdict —
 that is separate, later work. Once R-14 (the real reconstruction endpoint) exists, this stub is
 no longer needed.

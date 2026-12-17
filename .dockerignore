@@ -9,7 +9,6 @@ venv/
 capture/
 fixtures/data
 proofshape-data/
-submissions/
 tests/
 docs/
 stories/

@@ -508,7 +508,7 @@ lands) returns a `timings` dict already embedded in `run.json`; `recon.timing.fo
 renders it as one table -- stage, seconds, share of total -- shared by every runner's own CLI
 and by the unified `recon.reconstruction_runner` entry point, so none of them has to format it
 separately. Frame discovery (`find_capture_frames`) is its own timed stage now, listed first.
-This feeds the M2 gate in `docs/sprint-plan.md` ("the latency table decides interactive vs
+This fed the M2 gate in the sprint plan (removed, D-087) ("the latency table decides interactive vs
 batch") -- there's no numeric target anywhere for that gate, so this table is what a human reads
 to judge "nearly free," not a pass/fail check this code makes itself.
 
