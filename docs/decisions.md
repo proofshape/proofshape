@@ -1619,6 +1619,8 @@ time is left after M6". This one is taken before M6, because X-03 has to run bef
 that rung measured. Nothing is claimed for the bump until the print is measured (G-12's last
 criterion).
 *Agreement:* the amendment merges with G-12's claim, which needs both other members' approval.
+*Outcome 2026-12-19:* neither bump was printed. G-12 and X-03 are cut, so the ladder's only
+printed defect is still the 4 mm hole shift.
 
 **D-070 · Orders are file-backed, use server-generated Crockford codes, and createOrder is guarded by a server-held buyer key.** (2026-11-15)
 R-34 stores each order under `PROOFSHAPE_ORDERS_DIR` (default

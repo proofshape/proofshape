@@ -238,7 +238,7 @@ Full detail in each story file.
 | [G-09](G/G-09.md) | Photograph the defect ladder | 1.5 h | G-05, G-08 | Done | @TabeenRaoof |
 | [G-10](G/G-10.md) | σ_floor for the sheet and card references | 5 h | G-04 | Cut | _unclaimed_ |
 | [G-11](G/G-11.md) | Robustness set (glossy, dark and thin parts, a screen photo, the wrong part) | 4 h | G-01, G-02 | Done | @TabeenRaoof |
-| [G-12](G/G-12.md) | Print, caliper and photograph a top-face bump for X-03's planted defect | 3 h | G-05, G-09 | Claimed | @TabeenRaoof |
+| [G-12](G/G-12.md) | Print, caliper and photograph a top-face bump for X-03's planted defect | 3 h | G-05, G-09 | Cut | _unclaimed_ |
 | [G-14](G/G-14.md) | The capture photos carry no location, and live somewhere that outlives the semester | 3 h | nothing | Claimed | @TabeenRaoof |
 
 ---
@@ -501,6 +501,7 @@ Two more pieces of work have to land by Dec 2:
   re-shot 4 mm hole shift reads like its control (#421). *2026-11-21:* the team took the option.
   It is G-12, in the ground-truth table, claimed by @TabeenRaoof. Its claim amended D-069 and
   re-worded X-03's first criterion, so it merged only with both other members' approval.
+  *2026-12-19:* cut, like X-03. The bump was never printed.
 - **A-15** serves the capture agent (#406). It's required scope, because generative-AI components
   are never cut (`AGENTS.md`, D-017). It's a new route after M5's freeze and a D-031 round, so it
   merges only at the Dec 2 boundary, by named exception.
