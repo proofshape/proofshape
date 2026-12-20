@@ -53,8 +53,8 @@ Drive before the archive. Those folders are now open only to the team, and nothi
 ## F-06 golden capture
 
 The five photo sets are described by `golden_capture_manifest.json`. The manifest records the
-archive they come from, their old Drive folder IDs, expected frame counts, aggregate byte counts, object/lighting notes, reference-CAD IDs, and a `content_sha256`
-per sample.
+archive they come from, their old Drive folder IDs, expected frame counts, aggregate byte
+counts, object/lighting notes, reference-CAD IDs, and a `content_sha256` per sample.
 
 Run:
 
@@ -68,8 +68,8 @@ against the manifest — a combined hash over every file's own SHA-256, keyed by
 second check exists because the JPEG count alone doesn't catch a file that gets replaced or
 corrupted without changing how many files are in the folder: two developers could otherwise end
 up reconstructing against different actual bytes from the same commit, with nothing erroring.
-After both checks pass, the script writes `SHA256SUMS.local` beside the downloaded data for manual diffing. The downloaded
-JPEGs remain ignored by git. Hashing uses `sha256sum` where available and falls back to the
+After both checks pass, the script writes `SHA256SUMS.local` beside the downloaded data for
+manual diffing. The downloaded JPEGs remain ignored by git. Hashing uses `sha256sum` where available and falls back to the
 BSD/macOS-native `shasum -a 256` — the documented local dev path is native Apple Silicon
 (D-010/D-012), which doesn't ship coreutils by default.
 
