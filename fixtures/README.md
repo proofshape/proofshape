@@ -1,7 +1,7 @@
 # fixtures
 
 The golden capture set — several objects photographed on a printed reference board — lives
-outside git, in cloud storage. This directory holds the download/verification metadata and
+outside git, in a [public archive](#the-public-archive). This directory holds the download/verification metadata and
 reference calibration assets, never the captured photographs themselves (see `.gitignore` and
 `AGENTS.md`).
 
@@ -13,9 +13,43 @@ deterministic, and exactly what R-02/R-03 need to match. C-17 also commits
 box unchecked, which is OpenCV's `setLegacyPattern(True)` layout) are recorded in
 `docs/decisions.md` D-034.
 
+## The public archive
+
+All 456 photos behind the three manifests below are on Zenodo, under CC BY 4.0 (G-14):
+
+> Raoof, T., Dalwala, Y., & Jallow, M. (2026). *ProofShape capture photos: phone photos of test
+> parts on a ChArUco board* [Data set]. Zenodo. <https://doi.org/10.5281/zenodo.25445588>
+
+| File | Photos | Manifest | Unpacks to | SHA-256 |
+|---|---|---|---|---|
+| `proofshape-golden-set.zip` | 142 | `golden_capture_manifest.json` | `golden_capture` | `99f507fa38068a462e7fd4744a43546aabf6426236b543067de58ffb28969e6c` |
+| `proofshape-specimens.zip` | 225 | `specimen_capture_manifest.json` | `specimen_capture` | `791ed069768aab7660cee4c64a4ebd5a8277000ff225dbbd8573adcdf7a15a35` |
+| `proofshape-robustness.zip` | 89 | `robustness_capture_manifest.json` | `robustness_capture` | `4dfadc44be3bd616ad5bf6a0ca45829918ca62a97e6a275c8e8a2ba10da1f23d` |
+
+To fetch the golden set, from the repository root:
+
+```bash
+mkdir -p fixtures/data && cd fixtures/data
+curl -fL -o proofshape-golden-set.zip \
+  "https://zenodo.org/records/25445588/files/proofshape-golden-set.zip?download=1"
+shasum -a 256 proofshape-golden-set.zip    # must match the table
+unzip -q proofshape-golden-set.zip
+mv proofshape-golden-set golden_capture    # the folder name the rest of the repository expects
+```
+
+The other two work the same way, with their own file and folder names. `fixtures/data/` is
+ignored by git. Each ZIP holds one folder per sample, plus its manifest as it was at commit
+`58e3693`.
+
+**The download script below no longer works without access to the team's Drive.** It reads Google
+Drive signed out, and since late November 2026 the photo folders there have been shared only with
+the team. Use the archive instead.
+
+The `g11_screen_photo` still is not in the archive. It is only on the team's Drive.
+
 ## F-06 golden capture
 
-The five photo sets are stored in the team's shared Google Drive and are described by
+The five photo sets are also in the team's shared Google Drive and are described by
 `golden_capture_manifest.json`. The manifest records the Drive folder IDs, expected frame
 counts, aggregate byte counts, object/lighting notes, reference-CAD IDs, and a `content_sha256`
 per sample.

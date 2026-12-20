@@ -189,8 +189,9 @@ down. [capture/README.md](capture/README.md) has more on the capture app.
 reconstruction window the team approves and runs on AWS. Outside one, it says the service isn't
 configured (C-21, [runbook](docs/c21-expo-runbook.md)).
 
-**Test data.** The five golden capture sets live on the team's shared Drive, never in git.
-`bash fixtures/download_golden_capture.sh` fetches them. Print the board from
+**Test data.** The test photos are never in git. They are public on Zenodo,
+[10.5281/zenodo.25445588](https://doi.org/10.5281/zenodo.25445588), and
+[fixtures/README.md](fixtures/README.md#the-public-archive) has the commands to fetch them. Print the board from
 `fixtures/charuco_board.pdf` at 100% scale, and check that a square measures 20 mm.
 
 ## Repository layout
