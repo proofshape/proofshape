@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Download the F-06 golden capture set from the shared Google Drive folders.
-# Photos remain outside git. This script verifies, for each sample, both the
-# expected JPEG count and the expected content hash recorded in
-# golden_capture_manifest.json (not just the manifest file's own checksum),
-# so a Drive file that's replaced or corrupted without changing the frame
-# count is caught instead of silently producing a different golden input on
-# two developers' machines. It writes local per-file SHA-256 hashes after
+# Download a capture set's photos from the public Zenodo archive (G-14). The manifest names the
+# set's ZIP, its URL and its SHA-256; the default manifest is F-06's golden set. Photos remain
+# outside git. Until 2026-12-20 this read the team's Google Drive, which is no longer public.
+#
+# The ZIP's own hash is checked first. Then, for each sample, the script verifies both the
+# expected JPEG count and the expected content hash recorded in the manifest, so an archive that
+# doesn't hold what this commit's manifest expects is caught instead of silently producing a
+# different input on two developers' machines. It writes local per-file SHA-256 hashes after
 # download so repeated downloads can be diffed by hand too.
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -69,15 +70,10 @@ sys.exit(1)
 " "$1" "$MANIFEST"
 }
 
-expected_folder_id() {
+archive_field() {
   python3 -c "
 import json, sys
-data = json.load(open(sys.argv[2]))
-for c in data['captures']:
-    if c['sample_id'] == sys.argv[1]:
-        print(c['drive_folder_id'])
-        sys.exit(0)
-sys.exit(1)
+print(json.load(open(sys.argv[2]))['archive'][sys.argv[1]])
 " "$1" "$MANIFEST"
 }
 
@@ -93,23 +89,61 @@ sys.exit(1)
 " "$1" "$MANIFEST"
 }
 
-download_sample() {
+# Fetch the set's ZIP unless a copy with the right hash is already there: one left by a run that
+# failed later on, or put there by hand. The download goes to a .part file, so a ZIP under its
+# final name has always passed the hash check.
+fetch_archive() {
+  local url="$1" zip="$2" expected_hash="$3"
+  if [[ -f "$zip" && "$(sha256_file "$zip")" == "$expected_hash" ]]; then
+    echo "$(basename "$zip"): already downloaded, hash verified"
+    return 0
+  fi
+
+  curl -fL --retry 3 -o "$zip.part" "$url"
+  local actual_hash
+  actual_hash="$(sha256_file "$zip.part")"
+  if [[ "$actual_hash" != "$expected_hash" ]]; then
+    echo "$(basename "$zip"): hash mismatch (expected $expected_hash, got $actual_hash)."
+    echo "$(basename "$zip"): left at $zip.part, not used."
+    exit 1
+  fi
+  mv "$zip.part" "$zip"
+  echo "$(basename "$zip"): downloaded, hash verified"
+}
+
+# Write one sample's files from the ZIP into a directory. Python rather than `unzip`, which the
+# script would otherwise have to ask for too. Only the file's own name is used, never the path
+# stored in the ZIP, so nothing can be written outside the directory.
+extract_sample() {
+  python3 -c "
+import pathlib, shutil, sys, zipfile
+archive, sample, dest = sys.argv[1], sys.argv[2], pathlib.Path(sys.argv[3])
+with zipfile.ZipFile(archive) as z:
+    for info in z.infolist():
+        path = pathlib.PurePosixPath(info.filename)
+        if not info.is_dir() and path.parent.name == sample:
+            with z.open(info) as src, open(dest / path.name, 'wb') as out:
+                shutil.copyfileobj(src, out)
+" "$1" "$2" "$3"
+}
+
+install_sample() {
   local sample="$1"
-  local folder_id="$2"
+  local zip="$2"
   local expected="$3"
   local dest="$OUT_DIR/$sample"
   local tmp_dest="$dest.tmp.$$"
 
-  # Download into a sibling temp directory and verify there first, so a failed or partial
-  # download never destroys the last verified copy at $dest. Only swapped in on success; left
-  # in place on failure for inspection rather than cleaned up silently. A leftover temp
-  # directory from an *older* failed run of this same sample is cleared first, so it doesn't
-  # keep getting listed in SHA256SUMS.local next to the real sample on every later run; the
-  # directory this run itself may leave behind on failure is still there for inspection.
+  # Unpack into a sibling temp directory and verify there first, so a failed or partial run
+  # never destroys the last verified copy at $dest. Only swapped in on success; left in place on
+  # failure for inspection rather than cleaned up silently. A leftover temp directory from an
+  # *older* failed run of this same sample is cleared first, so it doesn't keep getting listed in
+  # SHA256SUMS.local next to the real sample on every later run; the directory this run itself
+  # may leave behind on failure is still there for inspection.
   rm -rf "$dest".tmp.*
   rm -rf "$tmp_dest"
   mkdir -p "$tmp_dest"
-  gdown --folder "https://drive.google.com/drive/folders/$folder_id" -O "$tmp_dest"
+  extract_sample "$zip" "$sample" "$tmp_dest"
 
   local count
   count="$(find "$tmp_dest" -type f \( -iname '*.jpg' -o -iname '*.jpeg' \) | wc -l | tr -d ' ')"
@@ -123,15 +157,14 @@ download_sample() {
   if [[ -z "$expected_hash" ]]; then
     echo "$sample: no content_sha256 recorded in the manifest; refusing rather than a"
     echo "$sample: count-only check (fixtures/README.md: the hash catches a same-count"
-    echo "$sample: Drive file swap or corruption the count alone would miss)."
+    echo "$sample: file swap or corruption the count alone would miss)."
     echo "$sample: left at $tmp_dest, not swapped in."
     exit 1
   fi
   actual_hash="$(sample_content_hash "$tmp_dest")"
   if [[ "$actual_hash" != "$expected_hash" ]]; then
     echo "$sample: content hash mismatch (expected $expected_hash, got $actual_hash)."
-    echo "$sample: this means the downloaded bytes differ from what the manifest recorded,"
-    echo "$sample: e.g. a Drive file was replaced or corrupted without changing the frame count."
+    echo "$sample: the photos in the archive differ from the ones this manifest records."
     echo "$sample: left at $tmp_dest, not swapped in."
     exit 1
   fi
@@ -142,10 +175,13 @@ download_sample() {
 }
 
 main() {
-  if ! command -v gdown >/dev/null 2>&1; then
-    echo "gdown is required. Install it with: python3 -m pip install gdown"
-    exit 1
-  fi
+  local tool
+  for tool in curl python3; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+      echo "$tool is required, and it isn't on PATH."
+      exit 1
+    fi
+  done
 
   mkdir -p "$OUT_DIR"
 
@@ -158,9 +194,24 @@ main() {
     echo "No samples listed in $MANIFEST"
     exit 1
   fi
+
+  # Assigned one by one, not passed as `fetch_archive "$(...)"`: a failing substitution in an
+  # argument list doesn't stop the script, so a manifest without an archive block would go on to
+  # run curl with an empty URL.
+  local url filename archive_hash zip sample expected
+  url="$(archive_field url)"
+  filename="$(archive_field filename)"
+  archive_hash="$(archive_field sha256)"
+  zip="$OUT_DIR/$filename"
+  fetch_archive "$url" "$zip" "$archive_hash"
+
   for sample in $samples; do
-    download_sample "$sample" "$(expected_folder_id "$sample")" "$(expected_count "$sample")"
+    expected="$(expected_count "$sample")"
+    install_sample "$sample" "$zip" "$expected"
   done
+  # Only reached once every sample is verified. A failed run keeps the ZIP, so a retry doesn't
+  # download it again.
+  rm -f "$zip"
 
   (
     cd "$OUT_DIR"
@@ -172,12 +223,12 @@ main() {
         done >> SHA256SUMS.local
   )
 
-  echo "Golden capture download complete: $OUT_DIR"
+  echo "Capture download complete: $OUT_DIR"
   echo "Local content hashes: $OUT_DIR/SHA256SUMS.local"
 }
 
 # Only run when executed directly, not when sourced (tests source this file
-# to exercise download_sample() and the hashing helpers in isolation).
+# to exercise install_sample() and the hashing helpers in isolation).
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
   main "$@"
 fi

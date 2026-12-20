@@ -1,4 +1,10 @@
 {
+  "archive": {
+    "doi": "10.5281/zenodo.25445588",
+    "filename": "proofshape-specimens.zip",
+    "sha256": "791ed069768aab7660cee4c64a4ebd5a8277000ff225dbbd8573adcdf7a15a35",
+    "url": "https://zenodo.org/records/25445588/files/proofshape-specimens.zip?download=1"
+  },
   "captures": [
     {
       "aggregate_bytes": 111694323,
