@@ -2767,7 +2767,7 @@ remove them from the git history.
 Worth 28 hours. With it the share is 33.0%; without it, 24.9%. Ask the instructor before
 restructuring anything further.
 
-**O-002 · The final presentation date is inherited and unconfirmed.**
+**O-002 · The final presentation date is inherited and unconfirmed. — Retired 2026-12-20 (actual date unverified).**
 December 7 to 18 came from an earlier draft where it was explicitly provisional and anchored to
 a different course's calendar. It has since hardened into the milestone table, the sprint plan
 and the horizontal axis of both Gantt charts without ever being verified against SFBU's academic
@@ -2776,6 +2776,7 @@ calendar. Confirm it before the schedule is treated as fixed.
 slot, as given by @TabeenRaoof on 2026-11-20. That is still the team's working assumption, not a
 confirmed date, so this stays open. The same report says there is no presentation on Nov 27
 (R6), so the final presentation is the only one left.
+*Retirement (2026-12-20, P-39, proposed close-out in #499):* #492 and the `final-submission` release name Dec 11 as the scheduled date. @mbj1994 confirms the team delivered the final demo. The owner did not separately confirm the actual date. The course is over (D-087), so this scheduling question no longer gates work; retire it without claiming the exact date was verified.
 
 **O-003 · Exact biweekly review dates. — Closed 2026-10-20.**
 ~~Planned for every second Friday from 11 September; re-anchor if the real dates differ.~~
