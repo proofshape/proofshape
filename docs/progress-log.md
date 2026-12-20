@@ -3236,3 +3236,28 @@ visitor sees has no developer text.
 **Result:** 1 h actual against an estimate of 1 h, as reported by @TabeenRaoof. Third place at the expo.
 **Concluded:** the poster is on `main` and was used at the expo. Whether the printed copy matches the committed file isn't known.
 **Next:** nothing for P-40.
+
+## 2026-12-20 — @mbj1994 close-out: P-39, AWS and remaining follow-ups
+
+**Who:** @mbj1994.
+**P-39:** PR #499 merged as `c789daa`, with Python and TypeScript CI passing on
+`2f5461d`. The owner reports the team delivered the final presentation/demo and spent
+approximately 3 h personally (est 5 h). The released deck and runbook are linked from
+[P-39](../stories/P/P-39.md); the exact presentation date, rehearsal duration and
+presentation-day network/session evidence are not independently verified. O-002 was retired.
+PR #459 was closed as superseded.
+**AWS:** the user authorized permanent removal of the C-21 expo deployment in Oregon
+(`us-west-2`). AWS API verification on 2026-12-20 confirmed the GPU instance terminated,
+its 80 GiB EBS volume absent, and the dedicated security group, SSH key pair, scheduler
+IAM role and inline policy deleted. No remaining EBS volumes, Elastic IPs, owned snapshots,
+owned AMIs or schedules were found in that regional inventory. No new instance started.
+This verified resource retirement, not a zero account balance; previously incurred charges
+may still be billed. Shared GitHub configuration and the local Mac path were not changed.
+The [C-21 runbook](c21-expo-runbook.md) is historical only.
+**Known limitations:** #246, #456, #483 and #484 were closed as not planned for the capstone,
+with reopenable future-work notes; none is claimed fixed. Their evidence remains in GitHub.
+**P-38:** @mbj1994 reports 2 h personal drafting contribution and confirms the team submitted
+@TabeenRaoof's revised version. The team's final ownership, other actual hours and course
+due date/receipt remain to be confirmed; see [P-38](../stories/P/P-38.md).
+**Next:** coordinate with the team on P-38 and any future public hosting. This is my personal
+close-out entry, not the team's final progress-log entry.

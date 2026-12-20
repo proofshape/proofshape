@@ -1,5 +1,15 @@
 # C-21 AWS expo: agreed bounded deployment checklist
 
+**Retired 2026-12-20 — historical reference only.** @mbj1994's capstone AWS deployment
+was permanently decommissioned after D-087's wrap-up: the GPU instance was terminated,
+its 80 GiB EBS volume was deleted, and its dedicated security group, SSH key pair and
+scheduler IAM role/policy were removed. A follow-up AWS inventory in `us-west-2` confirmed
+no remaining volume, Elastic IP, owned snapshot or scheduled shutdown for the deployment.
+This is not a billing statement or authorization to create a new GPU host. The original
+runbook below is preserved for evidence and potential future development; do not follow
+its startup instructions for the retired deployment. GitHub Pages and shared repository
+configuration are unchanged by this retirement; future hosting needs team agreement.
+
 **Deployment verification required; not permission to start EC2 or enable Pages.** This is the
 implementation handoff for #469, #338 and #470 under D-072 and #467. The M2
 defense, I4 and backup recording stay unchanged. No additional paid resource

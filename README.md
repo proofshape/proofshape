@@ -185,9 +185,10 @@ capture link on the phone. The service refuses any order code that isn't in its 
 run, a `curl` fallback for creating the order, what to do when something fails, and shutting
 down. [capture/README.md](capture/README.md) has more on the capture app.
 
-**The hosted page** at https://proofshape.github.io/proofshape/ only captures during a
-reconstruction window the team approves and runs on AWS. Outside one, it says the service isn't
-configured (C-21, [runbook](docs/c21-expo-runbook.md)).
+**The hosted page** at https://proofshape.github.io/proofshape/ is not a live reconstruction
+service. The capstone's AWS backend was permanently decommissioned on 20 December 2026.
+Use the local Mac or mock-service paths above. The [C-21 runbook](docs/c21-expo-runbook.md)
+is retained as a historical record; any future hosted deployment needs a separate team decision.
 
 **Test data.** The test photos are never in git. They are public on Zenodo,
 [10.5281/zenodo.25445588](https://doi.org/10.5281/zenodo.25445588).

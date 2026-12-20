@@ -22,8 +22,10 @@ board, shoots a guided orbit on a phone and finishes (§5). The service reconstr
 model, registers the CAD to it, and returns one of the four verdicts with a condition report
 (§8). This runs on the M2 Max demo host (§0, R-36). On 2026-12-03 it also ran for supervised
 testers on two iPhones and an Android phone, through the hosted capture page and a bounded AWS
-service (C-21, C-23). That service is stopped outside a window the team approves, and the hosted
-page then says the service is not configured.
+service (C-21, C-23). **Update, 2026-12-20:** that AWS deployment has been permanently
+decommissioned. The local Mac and mock-service paths remain available; the hosted page cannot
+perform real reconstruction against the removed backend. References to hosted windows below
+describe the historical C-21 behavior and constraints, not a currently available service.
 
 **What isn't done, or isn't reliable yet:**
 - The whole-system checks were cut when the course ended, so they were never run: a planted
@@ -48,7 +50,7 @@ README; this is only which one to reach for.
 | The capture app on a real phone, without the service | `npm run dev:device` in `capture/`, then open the printed `https://<LAN-IP>:<port>` on a phone on the same Wi-Fi and accept the self-signed certificate once. It answers from a **mock service** with a canned model; enter the order code `PO-48213-A`. | [`capture/README.md`](../capture/README.md) |
 | Real photos through the real service, without a phone | `scripts/smoke_r14.py` with a golden capture folder. Run on its own, it starts the service in-process. With `--base-url` it drives a running service, and then needs `PROOFSHAPE_ENDPOINT_TOKEN` (any value, locally) and `PROOFSHAPE_BUYER_KEY`, because it creates its own order. In R-36's home runs on the M2 Max, 30 golden frames reconstructed in 47–50 s. | [`recon/README.md`](../recon/README.md), R-14, R-36 |
 | A real phone session against the real service (the demo host) | **Works now**, on a Mac (D-049, R-36). Follow the R-36 runbook. Its one-time setup installs what `scripts/bootstrap_dev_env.sh` doesn't: torch, torchvision, VGGT and the 4.7 GB VGGT weights. It also keeps the buyer key in a file readable only by you, and asks for the Gemini key without showing it. Then the runbook starts the service and the capture app's dev server, and you create the order on `buyer.html` at the address the dev server prints, with the buyer key and the CAD of the part being scanned (§4). Open the capture link it gives on the phone. The real service refuses any order code that isn't in its store. Without a Gemini key, no part can Pass (§8.2, D-084). | [R-36 runbook](../recon/README.md#r-36--demo-day-on-the-m2-max-runbook), [`capture/README.md`](../capture/README.md), R-36 |
-| The hosted capture page | `https://proofshape.github.io/proofshape/`. Outside an approved window it shows "Reconstruction service is not configured for this hosted build yet" and captures nothing. Each window on the AWS service is run by the team, approved on its own, capped, and rolled back afterwards (C-21, D-072). The last windows approved were two on the Dec 5 expo day, with public HTTPS for supervised visitors. The repository doesn't record whether they ran. Any later public window, a final-presentation one included, needs its own explicit approval (C-21). | [`docs/c21-expo-runbook.md`](c21-expo-runbook.md), the Dec 5 approvals in [#486](https://github.com/proofshape/proofshape/pull/486) and [#489](https://github.com/proofshape/proofshape/pull/489), C-21 |
+| The hosted capture page | `https://proofshape.github.io/proofshape/`. **No live AWS backend.** The capstone server and its storage were permanently removed on 2026-12-20. Use the local Mac or mock service; any future public backend requires new team authorization and verification. The team has not decided whether to unpublish the static page. | [Historical C-21 runbook](c21-expo-runbook.md), C-21, D-072 |
 | The shared cloud GPU (Lightning) | **Unavailable.** Its credits ran out on 2026-10-07, and nothing stops an idle deployment, so nothing caps its cost (D-072, #107). R-15's runbook is kept for reference only. | [`recon/README.md`](../recon/README.md), R-15 |
 
 ---
@@ -769,7 +771,7 @@ rather than reshooting blindly.
 | The proposal, the final report and the final deck | [the `final-submission` release](https://github.com/proofshape/proofshape/releases/tag/final-submission) |
 | The exact API shapes | [`contracts/openapi.yaml`](../contracts/openapi.yaml) |
 | How registration, deviation and the verdict work | [`inspect/README.md`](../inspect/README.md) |
-| How a hosted window is run and rolled back | [`docs/c21-expo-runbook.md`](c21-expo-runbook.md) |
+| How hosted windows were run and rolled back (historical) | [`docs/c21-expo-runbook.md`](c21-expo-runbook.md) |
 | What ten calipered parts read | [`docs/accuracy-review-2026-11-20.md`](accuracy-review-2026-11-20.md) |
 | What is built so far | [`stories/README.md`](../stories/README.md), [`docs/progress-log.md`](progress-log.md) |
 
