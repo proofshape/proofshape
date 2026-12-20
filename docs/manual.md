@@ -26,8 +26,9 @@ service (C-21, C-23). That service is stopped outside a window the team approves
 page then says the service is not configured.
 
 **What isn't done, or isn't reliable yet:**
-- The whole-system checks are open: a planted defect, both phones end to end, and the backup
-  recording (X-03, X-04, X-05). The planted 4 mm hole shift reads like its control (§8.2).
+- The whole-system checks were cut when the course ended, so they were never run: a planted
+  defect, both phones end to end, and the backup recording (X-03, X-04, X-05). The planted 4 mm
+  hole shift reads like its control (§8.2), and no other defect was printed (G-12).
 - The scale cross-check is not a reliable diagnostic (§7, #456).
 - Some surface that isn't the part can still be labelled Observed (§8.1, #292).
 - The sheet and card reference tiers were cut (§6, D-083), and generative shape completion is
@@ -737,6 +738,14 @@ rather than reshooting blindly.
   readings up to 5.6 mm (§1, P-41). Top faces read much closer.
 - **Small in-plane defects.** With the 5.278 mm wall floor, a wall can't Pass below about 3.69 mm,
   and the planted 4 mm hole shift reads like its control (§8.2).
+- **How solid its wall floor is.** The 5.278 mm was measured with `recon/cad_size_check.py`, whose edge
+  readings can shift by about 0.8 of the edge's length when one photo is left out. How much of
+  the floor comes from the tool isn't known. Heights aren't affected (D-078, #405).
+- **The same CAD position from every capture.** For three of the ten parts in the accuracy
+  review, the CAD sat 3.7–6.4 mm away from where two later app captures put it. The app captures
+  agreed with each other and read the walls better. The cause isn't known (G-15, #452).
+- **The same verdict from every capture.** A part that looks the same when turned should get a
+  Rescan. One of two app captures of a plain box missed that and got a Pass (G-15, #451).
 - **A clean surface.** Some surface that isn't the part can be labelled Observed (§8.1, #292).
 - **Walls thinner than the 2 mm voxel, and dark finishes.** In G-11, a tray's 1.1 mm walls lost
   about 5 mm of their top and its registration failed. A dark finish read noisier, and 1.65 mm
@@ -789,7 +798,8 @@ that will produce it.
 (the R-36 runbook, the Dec 5 expo approvals, and the P-40 and R-36 close-outs). Before that, the
 last whole check was on 2026-10-17 (P-17); in between, each story updated only its own
 paragraphs, so the rest drifted. C-13's lines were flipped from In review to Works now in the
-pull request that merged it (#146).*
+pull request that merged it (#146). On 2026-12-19 only two parts were updated, when G-12 was cut:
+"What isn't done" at the top, and §10's limits.*
 
 
 ## VLM capture observations (A-01)
