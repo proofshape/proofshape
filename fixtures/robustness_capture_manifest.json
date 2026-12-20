@@ -1,4 +1,10 @@
 {
+  "archive": {
+    "doi": "10.5281/zenodo.25445588",
+    "filename": "proofshape-robustness.zip",
+    "sha256": "4dfadc44be3bd616ad5bf6a0ca45829918ca62a97e6a275c8e8a2ba10da1f23d",
+    "url": "https://zenodo.org/records/25445588/files/proofshape-robustness.zip?download=1"
+  },
   "captures": [
     {
       "aggregate_bytes": 115399130,

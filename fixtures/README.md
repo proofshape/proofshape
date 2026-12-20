@@ -20,38 +20,40 @@ All 456 photos behind the three manifests below are on Zenodo, under CC BY 4.0 (
 > Raoof, T., Dalwala, Y., & Jallow, M. (2026). *ProofShape capture photos: phone photos of test
 > parts on a ChArUco board* [Data set]. Zenodo. <https://doi.org/10.5281/zenodo.25445588>
 
-| File | Photos | Manifest | Unpacks to | SHA-256 |
-|---|---|---|---|---|
-| `proofshape-golden-set.zip` | 142 | `golden_capture_manifest.json` | `golden_capture` | `99f507fa38068a462e7fd4744a43546aabf6426236b543067de58ffb28969e6c` |
-| `proofshape-specimens.zip` | 225 | `specimen_capture_manifest.json` | `specimen_capture` | `791ed069768aab7660cee4c64a4ebd5a8277000ff225dbbd8573adcdf7a15a35` |
-| `proofshape-robustness.zip` | 89 | `robustness_capture_manifest.json` | `robustness_capture` | `4dfadc44be3bd616ad5bf6a0ca45829918ca62a97e6a275c8e8a2ba10da1f23d` |
+| File | Photos | Manifest | SHA-256 |
+|---|---|---|---|
+| `proofshape-golden-set.zip` | 142 | `golden_capture_manifest.json` | `99f507fa38068a462e7fd4744a43546aabf6426236b543067de58ffb28969e6c` |
+| `proofshape-specimens.zip` | 225 | `specimen_capture_manifest.json` | `791ed069768aab7660cee4c64a4ebd5a8277000ff225dbbd8573adcdf7a15a35` |
+| `proofshape-robustness.zip` | 89 | `robustness_capture_manifest.json` | `4dfadc44be3bd616ad5bf6a0ca45829918ca62a97e6a275c8e8a2ba10da1f23d` |
 
-To fetch the golden set, from the repository root:
+`download_golden_capture.sh` fetches any of them. It needs only `curl` and `python3`:
 
 ```bash
-mkdir -p fixtures/data && cd fixtures/data
-curl -fL -o proofshape-golden-set.zip \
-  "https://zenodo.org/records/25445588/files/proofshape-golden-set.zip?download=1"
-shasum -a 256 proofshape-golden-set.zip    # must match the table
-unzip -q proofshape-golden-set.zip
-mv proofshape-golden-set golden_capture    # the folder name the rest of the repository expects
+# the golden set, into fixtures/data/golden_capture
+bash fixtures/download_golden_capture.sh
+
+# the other two
+GOLDEN_CAPTURE_MANIFEST=fixtures/specimen_capture_manifest.json \
+  bash fixtures/download_golden_capture.sh fixtures/data/specimen_capture
+GOLDEN_CAPTURE_MANIFEST=fixtures/robustness_capture_manifest.json \
+  bash fixtures/download_golden_capture.sh fixtures/data/robustness_capture
 ```
 
-The other two work the same way, with their own file and folder names. `fixtures/data/` is
-ignored by git. Each ZIP holds one folder per sample, plus its manifest as it was at commit
-`58e3693`.
+Each manifest's `archive` block names its ZIP, the URL and the SHA-256 the script checks. If you
+download a ZIP in a browser instead, put it in the output folder under its own name and run the
+same command: the script uses a ZIP whose hash is right, and deletes it once the photos are
+unpacked and verified.
 
-**The download script below no longer works without access to the team's Drive.** It reads Google
-Drive signed out, and since late November 2026 the photo folders there have been shared only with
-the team. Use the archive instead.
+Each ZIP holds one folder per sample, plus its manifest as it was at commit `58e3693`, before the
+`archive` block was added. The `drive_folder_id` values are where each set was shared on Google
+Drive before the archive. Those folders are now open only to the team, and nothing reads them.
 
-The `g11_screen_photo` still is not in the archive. It is only on the team's Drive.
+`g11_screen_photo` is not in the archive. It is only on the team's Drive.
 
 ## F-06 golden capture
 
-The five photo sets are also in the team's shared Google Drive and are described by
-`golden_capture_manifest.json`. The manifest records the Drive folder IDs, expected frame
-counts, aggregate byte counts, object/lighting notes, reference-CAD IDs, and a `content_sha256`
+The five photo sets are described by `golden_capture_manifest.json`. The manifest records the
+archive they come from, their old Drive folder IDs, expected frame counts, aggregate byte counts, object/lighting notes, reference-CAD IDs, and a `content_sha256`
 per sample.
 
 Run:
@@ -60,20 +62,20 @@ Run:
 bash fixtures/download_golden_capture.sh
 ```
 
-The script downloads `s-01` through `s-05`, verifies the expected JPEG count for each sample,
-and then verifies each sample's `content_sha256` against the manifest — a combined hash over
-every downloaded file's own SHA-256, keyed by filename. That second check exists because the
-JPEG count alone doesn't catch a Drive file that gets replaced or corrupted without changing
-how many files are in the folder: two developers could otherwise end up reconstructing against
-different actual bytes from the same commit, with nothing erroring. After both checks pass, the
-script writes `SHA256SUMS.local` beside the downloaded data for manual diffing. The downloaded
+The script downloads the golden set's ZIP, checks its hash, and unpacks `s-01` through `s-05`. It
+verifies the expected JPEG count for each sample, and then each sample's `content_sha256`
+against the manifest — a combined hash over every file's own SHA-256, keyed by filename. That
+second check exists because the JPEG count alone doesn't catch a file that gets replaced or
+corrupted without changing how many files are in the folder: two developers could otherwise end
+up reconstructing against different actual bytes from the same commit, with nothing erroring.
+After both checks pass, the script writes `SHA256SUMS.local` beside the downloaded data for manual diffing. The downloaded
 JPEGs remain ignored by git. Hashing uses `sha256sum` where available and falls back to the
 BSD/macOS-native `shasum -a 256` — the documented local dev path is native Apple Silicon
 (D-010/D-012), which doesn't ship coreutils by default.
 
 `golden_capture_manifest.sha256` is the committed SHA-256 of the versioned inventory manifest
 (including the per-sample `content_sha256` values). It detects accidental changes to the
-expected Drive fixture inventory. The per-image `SHA256SUMS.local` generated after download is
+expected fixture inventory. The per-image `SHA256SUMS.local` generated after download is
 intentionally local because the photographs themselves remain outside git.
 
 **No location in the photos (G-14).** The golden photos were taken with location on, so each
@@ -107,9 +109,9 @@ own. `stories/G/G-11.md` has the design.
 ## G-08 specimen capture
 
 The six G-02 specimens (`g02_01` to `g02_06`) were photographed for G-04's accuracy runs, and G-09
-added G-05's two defect parts. The photos are on the same Google Drive as the golden set, and
-`specimen_capture_manifest.json` describes them in the golden manifest's own format: Drive folder
-IDs, frame counts, aggregate byte counts and a `content_sha256` per sample. Its `reference_cad`
+added G-05's two defect parts. The photos are in the same archive as the golden set, and
+`specimen_capture_manifest.json` describes them in the golden manifest's own format: the archive,
+frame counts, aggregate byte counts and a `content_sha256` per sample. Its `reference_cad`
 block points at each part's CAD under `reference_cad/`.
 
 - **Capture:** 25–30 landscape stills each, 2026-11-15, on the same G-06-calipered board sheet
@@ -127,28 +129,21 @@ block points at each part's CAD under `reference_cad/`.
   from Drive and verified their hashes. These parts aren't prisms, so G-04's script (which lists
   `g02_*` by name) doesn't pick them up.
 
-The same script downloads either set; point it at this manifest and give it its own output
-directory:
-
-```bash
-GOLDEN_CAPTURE_MANIFEST=fixtures/specimen_capture_manifest.json \
-  bash fixtures/download_golden_capture.sh fixtures/data/specimen_capture
-```
+The same script downloads this set: see [The public archive](#the-public-archive).
 
 `specimen_capture_manifest.sha256` locks the manifest the same way the golden one does.
 `.gitignore` now lets any top-level `fixtures/*.sha256` be committed without a force-add, while
 checksum files inside `fixtures/data/` stay ignored.
 
-If gdown stops partway with "Failed to retrieve file url" (it did after about 100 files on the
-day these were checked, while Drive still served the same files on its plain download URL), wait
-and run the script again, ideally later or from another network. It never swaps in a sample that
-failed its count or hash check, so a retry is always safe.
+If a download fails partway, run the script again. It never swaps in a sample that failed its
+count or hash check, so a retry is always safe.
 
 ## G-11 robustness capture
 
 G-11's three printed robustness parts were photographed the same way as G-08's specimens, and
 `robustness_capture_manifest.json` describes them in the same format, locked by
-`robustness_capture_manifest.sha256`. They have their own Drive folder (`g-11`), beside G-08's.
+`robustness_capture_manifest.sha256`. They have their own ZIP in the archive, and
+[the same script](#the-public-archive) downloads it.
 
 | Sample | Part | Frames | CAD |
 |---|---|---|---|
@@ -162,11 +157,6 @@ G-11's three printed robustness parts were photographed the same way as G-08's s
 - **Checks:** the board was posed in every frame by R-02's own detection, and no frame was softer
   than the golden set's softest. No part has a label on a face the camera sees: the glossy part
   and the tray were reshot after a pen label was found on a side face.
-
-```bash
-GOLDEN_CAPTURE_MANIFEST=fixtures/robustness_capture_manifest.json \
-  bash fixtures/download_golden_capture.sh fixtures/data/robustness_capture
-```
 
 The manifest's `stills` list holds the two single-image controls that A-01's live VLM check and
 A-02's veto testing share. Both are locked by their file's sha256. The downloader fetches

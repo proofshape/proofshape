@@ -1,4 +1,10 @@
 {
+  "archive": {
+    "doi": "10.5281/zenodo.25445588",
+    "filename": "proofshape-golden-set.zip",
+    "sha256": "99f507fa38068a462e7fd4744a43546aabf6426236b543067de58ffb28969e6c",
+    "url": "https://zenodo.org/records/25445588/files/proofshape-golden-set.zip?download=1"
+  },
   "captures": [
     {
       "aggregate_bytes": 93112777,

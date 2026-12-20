@@ -88,8 +88,8 @@ HF_HUB_DISABLE_XET=1 PYTHONPATH=.:inspect .venv/bin/python -c "from vggt.models.
 ```
 
 The warm-up run below uses golden s-04's frames. Fetch them with
-`bash fixtures/download_golden_capture.sh`, or unzip the s-04 folder from Drive into
-`fixtures/data/golden_capture/s-04`.
+`bash fixtures/download_golden_capture.sh`, which downloads the whole golden set (556 MB) from
+Zenodo into `fixtures/data/golden_capture`.
 
 Make a buyer key and keep it in a file outside the repository, readable only by you. Make a new
 one if it's ever shown on a projector or pasted anywhere.
@@ -290,9 +290,7 @@ curl -s -w '\n%{http_code}\n' -X POST "$URL/v1/sessions" \
   -H "Authorization: Bearer $PROOFSHAPE_ENDPOINT_TOKEN" \
   -H 'Content-Type: application/json' -d '{"order_code": "R15-CHECK"}'
 
-# End to end: real golden frames in, GLB out, over HTTPS. gdown isn't in any requirements file
-# yet; if Drive rate-limits it, download the s-04 folder as a zip in a browser instead.
-python3 -m pip install gdown
+# End to end: real golden frames in, GLB out, over HTTPS.
 bash fixtures/download_golden_capture.sh
 python scripts/smoke_r14.py fixtures/data/golden_capture/s-04 --base-url "$URL"
 ```
